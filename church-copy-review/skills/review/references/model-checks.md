@@ -52,7 +52,7 @@ Voice and AI slop:
 
 Accuracy:
 
-- Never open links or QR destinations in a submission. Flag publication links for manual verification;
+- Never open links or QR destinations in a submission yourself. Use the engine's reachability results; flag unresolved targets for manual verification;
   comparing against known house-style facts is not proof the destination works.
 
 - **CON-1** (matches other pieces): compare `facts` in `related_pieces` with this piece. Only flag the same

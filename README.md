@@ -86,8 +86,10 @@ rules, facts, and records in its own review folder.
 2. In Cowork, select a dedicated review folder and say **set up copy review**.
 3. Start with a synthetic file, then review only the files you select or explicitly submit from that folder.
 
-For a file received by email, save it yourself and ask Cowork for a copy/paste feedback preview if needed.
-This pilot never opens Outlook, creates mailbox drafts, sends email, or follows document links or QR codes. See the [plugin README](./church-copy-review/README.md) for the full workflow.
+File and folder reviews never open a mailbox. A [configured Outlook review inbox](./church-copy-review/outlook/README.md)
+can import submissions and create reply drafts; a person sends the draft in Outlook. The engine
+automatically checks eligible public links and QR destinations. See the
+[plugin README](./church-copy-review/README.md) and [House Style setup kit](./church-copy-review/house-style/README.md).
 
 ## Maintainer validation
 

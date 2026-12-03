@@ -3,7 +3,7 @@ name: setup
 description: >
   This skill should be used when someone says "set up copy review", "set up the review tool", "install the
   review tool", "get started with copy review", "check the review setup", "is the review engine working", or
-  runs /setup, and whenever the copy-review-engine tools are missing or return engine_unavailable.
+  runs /setup, asks to check the Outlook review connection, and whenever the copy-review-engine tools are missing or return engine_unavailable.
 metadata:
   version: "0.3.0"
 ---
@@ -12,6 +12,10 @@ metadata:
 
 Get a computer ready to review the church's publications, or find out why one isn't working. Running it
 again is safe: it checks what's there and only fixes what's missing.
+
+If the user asks only to check Outlook, call `outlook_connection` for their selected review
+workspace. Report the connected mailbox, or link to [the setup guide](../../outlook/README.md)
+without opening or reading the inbox. Never request or print credentials in chat.
 
 The person may not be technical. Use plain words and one step at a time. Don't show file paths, tool names
 or error codes unless they ask, and never ask them to open a terminal or install anything by hand.
@@ -73,12 +77,11 @@ documents first. Use “review this file” for a single file, or “check Submi
 selected folder. If sharing via OneDrive, use the locally synced folder and keep it limited to the comms
 review team.
 
-Mailbox intake is disabled in this pilot; do not connect or query Outlook, request email permissions,
-create or send an Outlook draft, or run a legacy inbox prompt. A comms reviewer can select an email
-themselves, save just the intended attachment or copy into the chosen folder, and ask for a direct
-review. If they explicitly ask for wording to relay, provide a labeled copy/paste preview in Cowork;
-never open the thread, look up the recipient, or send it. Do not create, reschedule, or edit a task or its permissions.
-If a legacy task is already configured with a review inbox, explain the mismatch and stop that run.
+For explicit Outlook intake, follow [Outlook setup and review](../review/references/outlook.md).
+Call `outlook_connection` for the selected workspace; it verifies the bound review mailbox without
+reading messages. When it succeeds, offer the separate Outlook mode. Never choose it for a folder-only
+run. If it isn't configured, leave Outlook unchanged and direct the administrator to the setup guide.
+Don't ask for tokens, connect accounts, or change schedule settings in chat.
 
 ## 5. Report
 
@@ -87,7 +90,7 @@ A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to 
 - Engine (version)
 - Review folder (its name; shared or this computer only)
 - House style (the church's name; its own or the starter)
-- Intake (manual file or explicit folder-only; Outlook disabled)
+- Intake (direct, folder-only, or verified Outlook)
 - Test (from `setup_check`: caught the sample's mistakes and wrote a review copy)
 
 Then how it works from here, in three lines:

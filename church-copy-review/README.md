@@ -1,8 +1,8 @@
 # Church Copy Review
 
 Checks church publications against the church's own style guide, voice and brand. It gives the comms
-team a review copy with findings so a person can decide what to change. This pilot starts from an
-attached file or a selected folder, not an inbox.
+team a review copy with findings so a person can decide what to change. Start with an attached file, a selected folder,
+or the explicitly configured Outlook review inbox.
 
 The plugin knows nothing about any one church. Each church's rules, voice, brand fonts and colors, names,
 word list and examples live in its **House Style** folder, inside its own review folder in OneDrive, where
@@ -11,13 +11,15 @@ the comms team can edit them. Changes apply on the next review; there's nothing 
 ## Install
 
 Use **Cowork in Claude Desktop** on the reviewing computer. The local engine needs internet for its
-first setup. This pilot does not need an Outlook connector or permission to send email.
+first setup. File and folder review need no Outlook account. Outlook mode requires a separately
+[configured dedicated mailbox](./outlook/README.md).
 
 1. In Claude Desktop, open **Customize → Plugins**, add or sync the `rewind-church/plugins` marketplace,
    and install **Church Copy Review**.
 2. Make a dedicated review folder, for example `Comms Review`. If the team shares files, use a locally
    synced OneDrive folder with access limited to the reviewers. Add an existing `House Style` folder
-   there if the church already has one.
+   there if the church already has one. Use the [House Style setup kit](./house-style/README.md)
+   for the downloadable starter, schema and validator, or let Cowork install the same starter.
 3. In Cowork, select that folder and say **set up copy review**. Start with the bundled synthetic sample
    so you can verify that the engine loads and produces a review copy before using real documents.
 4. If the engine does not load, quit and reopen Claude Desktop. If it is still missing, stop and report
@@ -34,8 +36,9 @@ OneDrive sync, and annotation round trips must be verified on the target compute
 2. Open the resulting review copy in `Review/`. It begins with a scorecard and adds comments to findings
    it can anchor. PowerPoint and text pieces get a Word copy of their text for comments.
 3. Fix the text or resolve a note to accept it, reply “No” if it's wrong or “Fine here” if it's right
-   in general but not for this piece, and comment to add anything missed. Verify links and QR
-   destinations manually through your normal process; this plugin does not visit them.
+   in general but not for this piece, and comment to add anything missed. The engine checks eligible public links and QR destinations automatically.
+   Check any blocked or uncertain targets manually. PDFs beyond 12 pages need an additional manual
+   QR check on the remaining pages.
 4. Say **make the change list** for the reviewed copy. The plugin writes a numbered change list in
    `Review/` and flags conflicting instructions for the comms team.
 5. Open `Review/Review log.csv` or `Review/Review dashboard.html` for status. Say **weekly summary**
@@ -43,18 +46,21 @@ OneDrive sync, and annotation round trips must be verified on the target compute
 
 ### When a file arrives by email
 
-Pick the message yourself and save the intended attachment or copy into the review folder. In Cowork,
-name the saved file and say **review this**. If you need wording to reply, ask **give me a copy/paste
-feedback preview for this review**. The preview appears in Cowork as **not sent**. Edit it and paste it
-into the original email thread if you choose. The plugin does not open Outlook, look up an address,
-create a mailbox draft, or send anything.
+Use **check the Outlook review inbox** in the configured review folder, or supply its Microsoft Graph immutable message ID if you already have it.
+The engine verifies the mailbox before it opens the inbox, binds each import to its original message
+and attachment, and writes a review copy or creates a reply draft in the original thread when feedback
+is needed. A repeated run does not create another draft. Folder-only runs never open Outlook.
+
+Inspect the draft and send it in Outlook. Then ask Cowork to check that review item's delivery status;
+it reports **sent** only after Outlook confirms the exact draft in Sent Items. On an uncertain write,
+look in Outlook rather than rerunning it. Scheduled Outlook intake can prepare drafts, never send them.
 
 ## What it does
 
 | Skill | What it's for |
 | --- | --- |
 | `/church-copy-review:setup` | Set up a computer, or check why it isn't working |
-| `/church-copy-review:review` | Review one file, or check the selected `Submissions` folder |
+| `/church-copy-review:review` | Review one file, a selected folder, or the configured Outlook inbox |
 | `/church-copy-review:change-list` | Turn a finished review copy into a numbered change list for the designer |
 | `/church-copy-review:add-case` | Teach it: save an example it should or shouldn't flag, straight into the house style |
 | `/church-copy-review:house-style` | See the house style, decide the style choices waiting on the team, update the church's facts |
@@ -92,15 +98,22 @@ marked differently for one kind of piece, such as letters.
 
 Source files and review copies stay in the selected review folder, which may sync to OneDrive.
 `Review/.copy-review/` contains review records including findings and document facts. The engine keeps
-working text and page images in local scratch storage, not in the shared folder. Normal completion
+working text and page images in local scratch storage, not in the shared folder.
+Outlook imports are separate: original attachments and submitted body text are saved under
+`Review/.outlook-intake/` in the selected workspace and are retained for follow-up and review receipts.
+They may sync with that workspace. Limit its access to approved reviewers and follow your organization's
+retention requirements. Normal completion
 removes the engine's working copies; a failed or interrupted review can leave scratch files for cleanup.
 Claude receives submitted content for its checks; content in Cowork is subject to your account's
 retention and data settings.
 
 The first start downloads free, open-source tools once, from their official sources: uv and the Vale style
 checker (each checked against a fixed checksum), Python, and the engine's packages (exact versions, locked).
-During a review the local engine does not open links or visit QR destinations. Use only material
-approved for Claude and the chosen review folder. Test with synthetic documents first.
+For eligible public publication links and QR destinations, the engine sends a bounded HEAD request;
+the destination may log your IP and the URL path, plus a supported public YouTube video ID. It does not
+send cookies or authentication, follow private addresses, send arbitrary query strings, or read page
+content. Reachability does not establish that a link is correct or safe. Use only material and links
+approved to share, particularly for items in an Outlook intake run. Test with synthetic documents first.
 
 ---
 
