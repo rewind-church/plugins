@@ -4,6 +4,9 @@ Connect Claude Desktop or [Claude Code](https://code.claude.com/docs/en/plugins)
 
 This repository is the official Rewind plugin marketplace. Version 0.6.3 uses browser sign-in with OAuth and the ten-tool MCP App catalog. It includes five skills and two commands. Rewind cannot create, edit, or delete sermon content through this connection. It can save source clips you choose to your private Rewind history, visible in Saved under Research.
 
+This marketplace also has **Church Copy Review**, a separate plugin that checks a church's publications
+against its own house style. It doesn't use Rewind. See [Church Copy Review](#church-copy-review) below.
+
 ## Install in Claude Desktop
 
 You need access to Studio research in your church's Rewind environment. The supported roles are admin, staff, planter, seminary faculty, and seminary student. Ask your church administrator about access if you cannot open **Studio → Settings → Connections**.
@@ -73,9 +76,31 @@ Draft-overlap checks may send up to three 500-character draft excerpts to OpenAI
 
 The [Planning Center setup guide](./docs/planning-center-setup.md) and [access guide](./docs/planning-center-access.md) describe that separate Services connection. Installing this plugin grants no Planning Center access.
 
+## Church Copy Review
+
+Checks a church's publications (Word, PDF, PowerPoint, text, JPEG and PNG) against the church's own house
+style: its style guide, voice, brand and facts. Like a copy desk, it sends a piece back to its sender only
+with questions only they can answer (a weekday that doesn't match the date, or a Bible reference, link or
+QR code that doesn't exist). Everything else goes to the comms team as a review copy with every note as a
+comment in the file, then a numbered change list for the designer. Every document still ends with a person.
+
+The plugin holds no church's details. Each church's rules, voice, brand, names, facts and examples live in a
+`House Style` folder in its own review folder, which the comms team edits.
+
+1. In the Claude desktop app, open **Customize → Plugins**, add the `rewind-church/plugins` marketplace (or
+   sync it), and add **Church Copy Review**.
+2. Connect Microsoft 365 under Connectors if submissions come by email.
+3. Start a task in a OneDrive folder for reviews and type **set up copy review**.
+
+The engine runs on the reviewing computer. Its first start downloads uv, the Vale style checker (both
+checked against fixed SHA-256 values), Python and the engine's locked packages; after that it runs offline,
+except for checking the links and QR codes in a document. Records stay in the church's review folder:
+findings with short quotes and a review log, never a document's full text. See the
+[plugin README](./church-copy-review/README.md).
+
 ## Maintainer validation
 
-Use Node from `.node-version`, then run `npm ci --no-audit` and `npm run validate`. CI and the tracked pre-push hook run the same static check. It uses pinned Claude Code 2.1.300 in strict JSON mode, validates the marketplace, plugin, five skills and two commands, and proves five extended MCP checks reject unsafe fixture configurations. It does not connect to Rewind or start a model session. The minimum extended-validator version is 2.1.281; an older or unpinned executable fails the check. To compare the app's bundled copy before publication, run `npm run validate -- --mirror /absolute/path/to/rewind-plugin`.
+Use Node from `.node-version`, then run `npm ci --no-audit` and `npm run validate`. CI and the tracked pre-push hook run the same static checks, for Rewind and then for Church Copy Review. It uses pinned Claude Code 2.1.300 in strict JSON mode, validates the marketplace, plugin, five skills and two commands, and proves five extended MCP checks reject unsafe fixture configurations. It does not connect to Rewind or start a model session. The minimum extended-validator version is 2.1.281; an older or unpinned executable fails the check. To compare the app's bundled copy before publication, run `npm run validate -- --mirror /absolute/path/to/rewind-plugin`.
 
 ## Support and license
 
