@@ -1,0 +1,17 @@
+{
+  "name": "church-copy-review",
+  "displayName": "Church Copy Review",
+  "version": "0.4.1",
+  "description": "Checks church publications against the church's house style. Gives the comms team annotated review copies, designer change lists, and draft feedback for human approval.",
+  "author": {
+    "name": "Rewind",
+    "url": "https://rewind.church"
+  },
+  "license": "MIT",
+  "keywords": [
+    "copy review",
+    "style guide",
+    "church communications"
+  ],
+  "mcpServers": "./copy-review-engine.mcpb"
+}

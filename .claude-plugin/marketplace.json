@@ -5,7 +5,7 @@
     "url": "https://rewind.church"
   },
   "metadata": {
-    "description": "Official Rewind plugins for Claude. Research your church's recorded teaching with exact citations and the ten-tool MCP App.",
+    "description": "Official Rewind plugins for Claude. Research your church's recorded teaching with exact citations and the ten-tool MCP App, and check your church's publications against its own house style.",
     "version": "0.6.3"
   },
   "plugins": [
@@ -19,6 +19,18 @@
         "church",
         "bible",
         "mcp"
+      ]
+    },
+    {
+      "name": "church-copy-review",
+      "source": "./church-copy-review",
+      "description": "Checks church publications (Word, PDF, PowerPoint, images) against the church's house style. The comms team gets annotated review copies, designer change lists, and draft feedback for human approval.",
+      "keywords": [
+        "church",
+        "communications",
+        "copy editing",
+        "style guide",
+        "proofreading"
       ]
     }
   ]

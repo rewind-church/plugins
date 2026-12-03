@@ -18,4 +18,22 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit
+      - run: npm run test:validation-cli
       - run: npm run validate
+      - name: Test bundled Church Copy Review workflows
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -eu
+          bundle="church-copy-review/copy-review-engine.mcpb"
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          python3 -m venv "$scratch/test-env"
+          "$scratch/test-env/bin/pip" -q install PyYAML==6.0.3 jsonschema==4.26.0
+          unzip -tq "$bundle"
+          unzip -q "$bundle" -d "$scratch/bundle"
+          test_python="$scratch/test-env/bin/python"
+          "$test_python" church-copy-review/house-style/house_style.py check-bundle "$bundle"
+          "$test_python" -m unittest discover -s church-copy-review/house-style -p 'test_*.py'
+          PYTHONPATH="$scratch/bundle/engine" "$test_python" -m unittest discover -s tests/church-copy-review -p 'test_*.py'
+          "$test_python" tests/church-copy-review/outlook_transport.py "$scratch/bundle"

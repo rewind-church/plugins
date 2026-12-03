@@ -4,6 +4,9 @@ Connect Claude Desktop or [Claude Code](https://code.claude.com/docs/en/plugins)
 
 This repository is the official Rewind plugin marketplace. Version 0.6.3 uses browser sign-in with OAuth and the ten-tool MCP App catalog. It includes five skills and two commands. Rewind cannot create, edit, or delete sermon content through this connection. It can save source clips you choose to your private Rewind history, visible in Saved under Research.
 
+This marketplace also has **Church Copy Review**, a separate plugin that checks a church's publications
+against its own house style. It doesn't use Rewind. See [Church Copy Review](#church-copy-review) below.
+
 ## Install in Claude Desktop
 
 You need access to Studio research in your church's Rewind environment. The supported roles are admin, staff, planter, seminary faculty, and seminary student. Ask your church administrator about access if you cannot open **Studio → Settings → Connections**.
@@ -73,9 +76,24 @@ Draft-overlap checks may send up to three 500-character draft excerpts to OpenAI
 
 The [Planning Center setup guide](./docs/planning-center-setup.md) and [access guide](./docs/planning-center-access.md) describe that separate Services connection. Installing this plugin grants no Planning Center access.
 
+## Church Copy Review
+
+Church Copy Review is a separate Cowork plugin for reviewing church publications against the comms team's
+house style. It creates annotated review copies and designer change lists. Each church keeps its style
+rules, facts, and records in its own review folder.
+
+1. In Claude Desktop, add or sync the `rewind-church/plugins` marketplace and install **Church Copy Review**.
+2. In Cowork, select a dedicated review folder and say **set up copy review**.
+3. Start with a synthetic file, then review only the files you select or explicitly submit from that folder.
+
+File and folder reviews never open a mailbox. A [configured Outlook review inbox](./church-copy-review/outlook/README.md)
+can import submissions and create reply drafts; a person sends the draft in Outlook. The engine
+automatically checks eligible public links and QR destinations. See the
+[plugin README](./church-copy-review/README.md) and [House Style setup kit](./church-copy-review/house-style/README.md).
+
 ## Maintainer validation
 
-Use Node from `.node-version`, then run `npm ci --no-audit` and `npm run validate`. CI and the tracked pre-push hook run the same static check. It uses pinned Claude Code 2.1.300 in strict JSON mode, validates the marketplace, plugin, five skills and two commands, and proves five extended MCP checks reject unsafe fixture configurations. It does not connect to Rewind or start a model session. The minimum extended-validator version is 2.1.281; an older or unpinned executable fails the check. To compare the app's bundled copy before publication, run `npm run validate -- --mirror /absolute/path/to/rewind-plugin`.
+Use Node from `.node-version`, then run `npm ci --no-audit` and `npm run validate`. CI and the tracked pre-push hook run the same static checks, for Rewind and then for Church Copy Review. It uses pinned Claude Code 2.1.300 in strict JSON mode, validates the marketplace, plugin, five skills and two commands, and proves five extended MCP checks reject unsafe fixture configurations. It does not connect to Rewind or start a model session. The minimum extended-validator version is 2.1.281; an older or unpinned executable fails the check. To compare the app's bundled copy before publication, run `npm run validate -- --mirror /absolute/path/to/rewind-plugin`.
 
 ## Support and license
 
