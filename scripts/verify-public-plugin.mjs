@@ -65,10 +65,9 @@ try {
   if (publicRepo) {
     const marketplace = readJson(path.join(root, ".claude-plugin/marketplace.json"));
     assert.equal(marketplace.metadata.version, manifest.version);
-    // The marketplace may list other plugins (scripts/verify-church-copy-review.mjs checks those).
-    const entry = marketplace.plugins.find((plugin) => plugin.name === manifest.name);
-    assert.ok(entry, "the marketplace must list the Rewind plugin");
-    assert.equal(entry.source, "./rewind");
+    assert.equal(marketplace.plugins.length, 1);
+    assert.equal(marketplace.plugins[0].name, manifest.name);
+    assert.equal(marketplace.plugins[0].source, "./rewind");
     assert.equal(readFileSync(path.join(pluginRoot, "LICENSE"), "utf8"), readFileSync(path.join(root, "LICENSE"), "utf8"));
   }
   const mirrorIndex = process.argv.indexOf("--mirror");
