@@ -1,0 +1,21 @@
+rule: AIS-2
+cases:
+- id: AIS-2-1
+  polarity: good
+  text: Fall Fest is Saturday, October 10, 2026, 3:00pm - 6:00pm on the front lawn.
+    Bring a lawn chair; we'll bring the chili.
+  source: Specific, plain
+- id: AIS-2-2
+  polarity: bad
+  text: Are you ready to experience something truly special? Fall Fest isn't just
+    an event — it's a celebration of faith, family, and fellowship that will leave
+    you inspired, refreshed, and renewed.
+  fix: 'Fall Fest is Saturday afternoon on the front lawn: games, chili and time with
+    friends.'
+  source: Generic opener, triads, not-just-X
+- id: AIS-2-3
+  polarity: bad
+  text: Join us for an unforgettable, life-changing experience as we come together
+    in community.
+  fix: Join us Saturday at 6:00pm for dinner and a short talk from Pastor Luke.
+  source: Vague promise, no specifics

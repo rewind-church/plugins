@@ -1,0 +1,15 @@
+rule: SCR-1
+cases:
+- id: SCR-1-1
+  polarity: good
+  text: We share biblical truth.
+  source: 2023 style guide
+- id: SCR-1-2
+  polarity: good
+  text: Biblical truth matters to us.
+  source: Sentence start
+- id: SCR-1-3
+  polarity: bad
+  text: We share Biblical truth.
+  fix: biblical
+  source: 2023 style guide

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Church Copy Review local Outlook connection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "workspace", "mailbox_id", "mailbox_address", "received_after", "token_helper"],
+  "properties": {
+    "version": { "const": 1 },
+    "workspace": { "type": "string", "minLength": 1, "maxLength": 4096 },
+    "mailbox_id": { "type": "string", "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$" },
+    "mailbox_address": { "type": "string", "format": "email", "maxLength": 254 },
+    "received_after": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "token_helper": { "type": "string", "minLength": 1, "maxLength": 4096 }
+  }
+}

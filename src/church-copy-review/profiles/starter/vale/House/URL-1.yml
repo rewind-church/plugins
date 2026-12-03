@@ -1,0 +1,7 @@
+extends: existence
+message: "Write web addresses in lowercase without http:// ('%s')."
+level: error
+nonword: true
+tokens:
+  - 'https?://[^\s)]+'
+  - '\b[\w-]*[A-Z][\w-]*\.(?:com|org|net|church)\b'

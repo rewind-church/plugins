@@ -1,0 +1,16 @@
+rule: AGE-1
+cases:
+- id: AGE-1-1
+  polarity: good
+  text: A 5-year-old boy. The ministry is for 3-year-olds.
+  source: 2023 style guide
+- id: AGE-1-2
+  polarity: bad
+  text: The girl is five years old.
+  fix: 5 years old
+  source: 2023 style guide
+- id: AGE-1-3
+  polarity: bad
+  text: A 5 year old boy.
+  fix: 5-year-old
+  source: 2023 style guide

@@ -1,0 +1,10 @@
+rule: DAT-4
+cases:
+- id: DAT-4-1
+  polarity: bad
+  text: Camp is June 12, 2099. Register by June 20, 2099.
+  source: engine test
+- id: DAT-4-2
+  polarity: good
+  text: Camp is June 12, 2099. Register by June 1, 2099.
+  source: engine test

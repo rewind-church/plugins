@@ -1,0 +1,6 @@
+extends: existence
+message: "Use one end mark, not '%s'."
+level: error
+nonword: true
+tokens:
+  - '[!?]{2,}'

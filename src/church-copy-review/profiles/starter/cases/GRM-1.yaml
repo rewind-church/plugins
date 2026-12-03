@@ -1,0 +1,11 @@
+rule: GRM-1
+cases:
+- id: GRM-1-1
+  polarity: good
+  text: Bring a friend. Bring a chair. We'll bring the food.
+  source: Deliberate short sentences
+- id: GRM-1-2
+  polarity: bad
+  text: Volunteers needed for the fall festival. Which is on Saturday.
+  fix: Volunteers are needed for the fall festival on Saturday.
+  source: Fragment by mistake

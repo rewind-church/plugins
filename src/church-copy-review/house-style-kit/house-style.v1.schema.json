@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Church Copy Review House Style v1",
+  "description": "Structured content of the YAML files in a House Style folder. Each filename maps to its definition. Voice Markdown and custom Vale files are managed separately.",
+  "type": "object",
+  "properties": {
+    "profile.yaml": {
+      "$ref": "#/$defs/profile"
+    },
+    "facts.yaml": {
+      "$ref": "#/$defs/facts"
+    },
+    "brand.yaml": {
+      "$ref": "#/$defs/brand"
+    },
+    "names.yaml": {
+      "$ref": "#/$defs/names"
+    },
+    "settings.yaml": {
+      "$ref": "#/$defs/settings"
+    },
+    "rules.yaml": {
+      "$ref": "#/$defs/rules"
+    },
+    "rubric.yaml": {
+      "$ref": "#/$defs/rubric"
+    },
+    "cases": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/caseFile"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "profile.yaml",
+    "rules.yaml",
+    "rubric.yaml"
+  ],
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "short_name": {
+          "type": "string"
+        },
+        "team_name": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string"
+        },
+        "email_domain": {
+          "type": "string"
+        },
+        "bible_translation": {
+          "type": "string"
+        },
+        "other_email_domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "facts": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "events_url": {
+          "type": "string"
+        },
+        "other_addresses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "phones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "emails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "service_times": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "emails_complete": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "brand": {
+      "type": "object",
+      "properties": {
+        "font_families": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title_families": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title_fonts_label": {
+          "type": "string"
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^#?[a-fA-F0-9]{6}$"
+          }
+        },
+        "accent_colors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#?[a-fA-F0-9]{6}$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "names": {
+      "type": "object",
+      "properties": {
+        "consistent_spelling": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "forms": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "forms"
+            ]
+          }
+        },
+        "acronyms_ok": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "caps_words_ok": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "max_rounds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fix_cap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_decisions": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "precision_targets": {
+          "type": "object",
+          "properties": {
+            "auto": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "assisted": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "judgment": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "visual": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "check": {
+                "enum": [
+                  "auto",
+                  "assisted",
+                  "judgment",
+                  "visual"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "active",
+                  "reviewer_only",
+                  "off"
+                ]
+              },
+              "severity": {
+                "enum": [
+                  "blocker",
+                  "major",
+                  "minor"
+                ]
+              },
+              "pending": {
+                "type": "boolean"
+              },
+              "guidance": {
+                "type": "string"
+              },
+              "by": {
+                "enum": [
+                  "claude"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "check",
+              "state",
+              "severity"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "active"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "severity": {
+                      "not": {
+                        "const": "minor"
+                      }
+                    },
+                    "pending": {
+                      "const": false
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rules"
+      ]
+    },
+    "rubric": {
+      "type": "object",
+      "properties": {
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                },
+                "uniqueItems": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "question",
+              "rules"
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "dimensions"
+      ]
+    },
+    "caseFile": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "polarity": {
+                "enum": [
+                  "good",
+                  "bad"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string"
+              },
+              "fix": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "polarity",
+              "text"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "cases"
+      ]
+    }
+  }
+}

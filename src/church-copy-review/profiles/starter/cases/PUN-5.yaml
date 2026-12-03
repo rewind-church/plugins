@@ -1,0 +1,6 @@
+rule: PUN-5
+cases:
+- id: PUN-5-1
+  polarity: good
+  text: “For God so loved the world that he gave his one and only Son, ... ”
+  source: 2023 style guide

@@ -1,0 +1,18 @@
+rule: DAT-2
+cases:
+- id: DAT-2-1
+  polarity: good
+  text: Join us Tuesday, April 28, 2020 for lunch.
+  source: 2023 style guide
+- id: DAT-2-2
+  polarity: good
+  text: An informational meeting on Monday, July 6, 2026, at 6:30pm.
+  source: C-4 letter, with year
+- id: DAT-2-3
+  polarity: bad
+  text: Join us Wednesday, April 28, 2020 for lunch.
+  source: Weekday doesn't match
+- id: DAT-2-4
+  polarity: bad
+  text: The retreat starts Friday, February 30, 2026.
+  source: Not a real date

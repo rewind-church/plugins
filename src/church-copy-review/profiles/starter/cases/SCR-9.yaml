@@ -1,0 +1,16 @@
+rule: SCR-9
+cases:
+- id: SCR-9-1
+  polarity: good
+  text: The gospel is the core of our faith.
+  source: E-2 booklet, as corrected
+- id: SCR-9-2
+  polarity: good
+  text: “It is this Good News that saves you if you continue to believe the message
+    I told you.” 1 Corinthians 15:1–2
+  source: Quoted Scripture keeps the translation's capitals
+- id: SCR-9-3
+  polarity: bad
+  text: The Gospel is the core of our faith and the beginning of a life with Jesus.
+  fix: gospel
+  source: E-2 booklet

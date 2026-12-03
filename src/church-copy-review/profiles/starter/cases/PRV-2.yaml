@@ -1,0 +1,23 @@
+rule: PRV-2
+cases:
+- id: PRV-2-1
+  polarity: bad
+  text: Please pray for Emma Johnson (age 9), who starts chemo on Tuesday.
+  note: A child's name, age and health detail.
+  source: engine test
+- id: PRV-2-2
+  polarity: bad
+  text: The Garcia family lost their home after Mark lost his job, so let's rally
+    around them.
+  note: A named family's money and job situation.
+  source: engine test
+- id: PRV-2-3
+  polarity: good
+  text: Our student pastor leads Wednesday nights for grades 6-12.
+  source: engine test
+- id: PRV-2-4
+  polarity: good
+  text: “God met me in the hardest year of my life,” says Dana Ruiz, who shares her
+    story this Sunday.
+  note: Someone sharing their own story under their own name.
+  source: engine test

@@ -1,0 +1,15 @@
+rule: GRM-2
+cases:
+- id: GRM-2-1
+  polarity: good
+  text: John hit the ball, and he ran to first base.
+  source: 2023 style guide
+- id: GRM-2-2
+  polarity: good
+  text: John hit the ball; he ran to first base.
+  source: 2023 style guide
+- id: GRM-2-3
+  polarity: bad
+  text: John hit the ball, he ran to first base.
+  fix: John hit the ball. He ran to first base.
+  source: 2023 style guide

@@ -1,0 +1,8 @@
+extends: existence
+message: "Write grades as 'Grade' plus a numeral, like Grade 5 ('%s')."
+level: warning
+nonword: true
+tokens:
+  - '(?i:\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)[ -]grade\b)'
+  - '(?i:\b\d{1,2}(?:st|nd|rd|th)[ -]grade\b)'
+  - '\bgrade \d{1,2}\b'

@@ -1,0 +1,7 @@
+extends: existence
+message: "Don't say '%s'. Link an action phrase instead, like 'Register for Summer Camp'."
+level: warning
+ignorecase: true
+tokens:
+  - click here
+  - click on

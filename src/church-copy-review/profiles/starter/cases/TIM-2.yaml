@@ -1,0 +1,30 @@
+rule: TIM-2
+cases:
+- id: TIM-2-1
+  polarity: good
+  text: Office hours are 8:00am - 5:00pm daily.
+  source: 2023 style guide
+- id: TIM-2-2
+  polarity: good
+  text: Join us 7:00am - 8:30am.
+  source: 2023 style guide
+- id: TIM-2-3
+  polarity: bad
+  text: We meet 830 - 945pm on Fridays.
+  fix: 8:30pm - 9:45pm
+  source: 2023 style guide
+- id: TIM-2-4
+  polarity: bad
+  text: Youth night is 8-9pm.
+  fix: 8:00pm - 9:00pm
+  source: 2023 style guide
+- id: TIM-2-5
+  polarity: bad
+  text: Dinner is 9:00-10:30 p.m. downstairs.
+  fix: 9:00pm - 10:30pm
+  source: 2023 style guide
+- id: TIM-2-6
+  polarity: bad
+  text: The concert runs 8:00PM-9:30PM.
+  fix: 8:00pm - 9:30pm
+  source: 2023 style guide

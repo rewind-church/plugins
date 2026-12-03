@@ -1,0 +1,10 @@
+rule: NUM-2
+cases:
+- id: NUM-2-1
+  polarity: good
+  text: Eleven years ago, we started this ministry.
+  source: 2023 style guide
+- id: NUM-2-2
+  polarity: bad
+  text: 11 years ago, we started this ministry.
+  source: 2023 style guide

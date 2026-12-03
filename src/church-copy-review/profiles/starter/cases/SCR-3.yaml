@@ -1,0 +1,11 @@
+rule: SCR-3
+cases:
+- id: SCR-3-1
+  polarity: good
+  text: Jesus loves me. I love Him. I seek Your will.
+  source: 2023 style guide
+- id: SCR-3-2
+  polarity: bad
+  text: Jesus loves me. I love him.
+  fix: Him
+  source: 2023 style guide

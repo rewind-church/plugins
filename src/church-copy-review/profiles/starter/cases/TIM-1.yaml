@@ -1,0 +1,20 @@
+rule: TIM-1
+cases:
+- id: TIM-1-1
+  polarity: good
+  text: Join us at 3:30pm for coffee.
+  source: 2023 style guide
+- id: TIM-1-2
+  polarity: good
+  text: DOORS OPEN AT 6:30PM SHARP FOR EVERYONE
+  source: All-caps exception
+- id: TIM-1-4
+  polarity: bad
+  text: Doors open at 8:00PM tonight.
+  fix: 8:00pm
+  source: 2023 style guide
+- id: TIM-1-5
+  polarity: bad
+  text: Service starts at 9:00 a.m. sharp.
+  fix: 9:00am
+  source: 2023 style guide

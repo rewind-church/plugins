@@ -1,0 +1,12 @@
+rule: VOI-1
+cases:
+- id: VOI-1-1
+  polarity: good
+  text: You won't want to miss out on our new series.
+  source: 2023 style guide
+- id: VOI-1-2
+  polarity: bad
+  text: There will be a new series that is available that you won't want to miss out
+    on.
+  fix: You won't want to miss our new series.
+  source: 2023 style guide

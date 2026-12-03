@@ -1,0 +1,531 @@
+# House style rules. Turn a rule on or off with state, and change its wording to match your guide.
+#
+# check:    auto (code or Vale) | assisted (Claude, with example cases) | judgment | visual
+# state:    active (reaches submitters) | reviewer_only | off
+# severity: blocker | major | minor (reviewer only)
+#           Like a copy desk, a blocker is a question only the sender can answer (a wrong weekday, a
+#           reference or link that doesn't exist). It holds the piece with them; engine checks only.
+#           Style fixes are major: the comms team fixes them, and senders see them as notes for next time.
+# pending:  true while the comms team hasn't decided the policy; the rule stays reviewer_only
+# guidance: what Claude checks for assisted and judgment rules
+#
+# Assisted rules start reviewer_only and switch to active on their own once their precision
+# reaches the target in config/gate.yaml. Auto rules switch back to reviewer_only if precision drops.
+
+rules:
+  # ---------------------------------------------------------------- typefaces, colors, layout
+  - id: TYP-1
+    title: Approved typefaces only
+    check: visual
+    state: reviewer_only
+    severity: minor
+    pending: true
+  - id: TYP-2
+    title: Brand title fonts for titles
+    check: visual
+    state: reviewer_only
+    severity: minor
+    pending: true
+  - id: CLR-1
+    title: Brand colors only
+    check: visual
+    state: reviewer_only
+    severity: minor
+    pending: true
+  - id: HYP-1
+    title: No word split with a hyphen at a line end
+    check: auto
+    state: reviewer_only
+    severity: minor
+
+  # ---------------------------------------------------------------- names, times, dates, numbers
+  - id: MIN-1
+    title: Ministry names capitalized as titles, lowercase before "ministry"
+    check: assisted
+    state: reviewer_only
+    severity: major
+    pending: true
+    guidance: >-
+      Capitalize a ministry's name when it's used as a name ("Preschool needs volunteers").
+      Lowercase it when it's an adjective before "ministry" ("the preschool ministry").
+  - id: TIM-1
+    title: Lowercase am/pm, no space before it
+    check: auto
+    state: active
+    severity: major
+  - id: TIM-2
+    title: Time ranges with full times and a spaced dash
+    check: auto
+    state: active
+    severity: major
+  - id: DAT-1
+    title: Month, date and year; no abbreviations or "th"
+    check: auto
+    state: active
+    severity: major
+  - id: NUM-1
+    title: Spell out one through nine; numerals for 10 and up
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Spell out numbers one through nine and use numerals for 10 and above. Ages, grades, times,
+      dates, money, phone numbers, addresses, room numbers and Scripture references are exceptions.
+  - id: NUM-2
+    title: Spell out a number that starts a sentence
+    check: auto
+    state: active
+    severity: major
+  - id: AGE-1
+    title: Ages as numerals, hyphenated as adjectives
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Ages use numerals ("5 years old"). Hyphenate ages used before a noun or as a noun
+      ("a 5-year-old boy", "for 3-year-olds").
+  - id: GRD-1
+    title: '"Grade" and a numeral'
+    check: auto
+    state: active
+    severity: major
+  - id: MON-1
+    title: Whole dollars without .00
+    check: auto
+    state: active
+    severity: major
+  - id: PHN-1
+    title: Phone numbers in the house format (periods, like 555.123.4567)
+    check: auto
+    state: "off"
+    severity: major
+
+  # ---------------------------------------------------------------- email and web
+  - id: EML-1
+    title: Email addresses lowercase, staff addresses .com
+    check: auto
+    state: "off"
+    severity: major
+  - id: EML-2
+    title: Don't end a sentence with an email address
+    check: auto
+    state: active
+    severity: major
+  - id: LNK-1
+    title: Hyperlink an action phrase, never "click here"
+    check: auto
+    state: active
+    severity: major
+  - id: URL-1
+    title: Web addresses lowercase, no http://
+    check: auto
+    state: active
+    severity: major
+  - id: URL-2
+    title: No raw CCB links
+    check: auto
+    state: "off"
+    severity: major
+  - id: URL-3
+    title: '"Link in bio" on Instagram'
+    check: auto
+    state: active
+    severity: major
+  - id: URL-4
+    title: Don't end a sentence with a web address
+    check: auto
+    state: active
+    severity: major
+
+  # ---------------------------------------------------------------- titles and Scripture
+  - id: TTL-1
+    title: Italicize sermon series, movie and book titles
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Sermon series, movies, books, magazines and newspapers are italicized (not on Instagram).
+      Flag a title that should be italic. Only flag it when the text shows it isn't italic.
+  - id: SCR-1
+    title: biblical, scriptural, spiritual, godly lowercase
+    check: auto
+    state: active
+    severity: major
+  - id: SCR-2
+    title: Bible, Scripture, Holy Spirit, God, God's Word capitalized
+    check: auto
+    state: active
+    severity: major
+  - id: SCR-3
+    title: Capitalize pronouns for God, Jesus and the Holy Spirit
+    check: assisted
+    state: reviewer_only
+    severity: major
+    pending: true
+    guidance: >-
+      Capitalize pronouns that refer to God, Jesus or the Holy Spirit ("I love Him", "I seek Your will").
+      Don't flag text quoted directly from a Bible translation.
+  - id: SCR-4
+    title: Names ending in s take an apostrophe only
+    check: auto
+    state: active
+    severity: major
+  - id: SCR-5
+    title: Bible book names spelled out and spelled right
+    check: auto
+    state: active
+    severity: major
+  - id: SCR-6
+    title: Psalm for one, Psalms for more than one
+    check: auto
+    state: active
+    severity: major
+  - id: SCR-7
+    title: Translations other than the house default noted in parentheses
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      The church quotes its default translation (bible_translation in profile.yaml). When a quote comes from another
+      translation, the version goes in parentheses after the reference, like (ESV). Flag a quote whose
+      wording clearly isn't the default translation and has no version noted.
+
+  # ---------------------------------------------------------------- grammar and punctuation
+  - id: GRM-1
+    title: Full sentences
+    check: judgment
+    state: reviewer_only
+    severity: minor
+    guidance: >-
+      Body copy is written in full sentences. Headlines, date lines, addresses and calls to action are not body
+      copy. Flag a fragment in a paragraph that reads as a mistake, not as a deliberate punchy line.
+  - id: GRM-2
+    title: No comma splices
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Two independent clauses need a period, a semicolon, or a comma plus for, and, nor, but, or, yet, so.
+      Flag "John hit the ball, he ran to first base."
+  - id: GRM-3
+    title: Pronoun agreement (no singular "they")
+    check: assisted
+    state: "off"
+    severity: major
+    pending: true
+    guidance: The 2023 guide prefers "he/she" over singular "they". Off until the comms team decides.
+  - id: PUN-1
+    title: No doubled end punctuation
+    check: auto
+    state: active
+    severity: major
+  - id: PUN-2
+    title: Spacing
+    check: auto
+    state: active
+    severity: major
+  - id: PUN-3
+    title: Serial comma in lists of three or more
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      In a list of three or more items, put a comma before "and" or "or".
+      Flag "worship, a message and fellowship".
+  - id: PUN-4
+    title: No apostrophes in plurals
+    check: auto
+    state: active
+    severity: major
+  - id: PUN-5
+    title: Spaced ellipsis, only for omitted words
+    check: auto
+    state: active
+    severity: major
+  - id: VOI-1
+    title: Active voice, strong verbs, no filler
+    check: judgment
+    state: reviewer_only
+    severity: minor
+    guidance: >-
+      Prefer active voice and strong verbs. Flag passive or padded sentences and filler words ("simply",
+      "really", "very", "in order to", "there will be ... that is"). Quote the weakest phrase and give a
+      tighter rewrite. Check against the voice profile.
+  - id: VOI-2
+    title: Consistent person throughout
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Keep one point of view through a piece. Flag a piece that switches between I, we and you
+      for the same speaker ("We must decide ... I must choose ...").
+
+  # ---------------------------------------------------------------- proposed from real samples
+  - id: SPL-1
+    title: Spelling
+    check: auto
+    state: active
+    severity: major
+  - id: SPL-2
+    title: Wrong word that is still a real word
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Flag typos that a spell checker can't catch because they form real words, such as "nor" for "not",
+      "stars" for "starts", or "youth lives" for "young lives". Only flag clear mistakes.
+  - id: NAM-1
+    title: The church's name written one way
+    check: auto
+    state: "off"
+    severity: major
+  - id: NAM-2
+    title: A name spelled one way throughout
+    check: auto
+    state: active
+    severity: major
+  - id: LOC-1
+    title: One standard format for building and room
+    check: assisted
+    state: reviewer_only
+    severity: major
+    pending: true
+    guidance: >-
+      Write locations the same way every time, with no abbreviations or informal room names,
+      like "Building A, Room 101". Flag "BLDG A OLD YOUTH RM" or "Bldg A ~ Rm 101". When the house
+      style's facts list rooms, use those names.
+  - id: EVT-1
+    title: Event pieces say what, when, where, who's inviting and how to respond
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      An event card, flyer or invitation says what it is, when (day, date, year, time), where,
+      who is inviting, and how to respond or get more information. Flag what's missing, quoting the
+      piece's title or first line.
+  - id: VOI-3
+    title: The sender is clear
+    check: judgment
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      The reader can tell who is speaking and who to contact. Flag an "I" with no name or signature, or an
+      invitation with no person or ministry named.
+  - id: GFX-1
+    title: Body text not in all caps
+    check: auto
+    state: reviewer_only
+    severity: minor
+    pending: true
+  - id: GFX-2
+    title: Logos legible at printed size
+    check: visual
+    by: claude
+    state: reviewer_only
+    severity: minor
+    guidance: >-
+      Look at the page images. Flag a logo or wordmark too small, too low-contrast or too detailed to read at
+      the printed size. Quote the nearest text on the page.
+  - id: SCR-8
+    title: En dash in verse ranges
+    check: auto
+    state: reviewer_only
+    severity: major
+    pending: true
+  - id: SCR-9
+    title: '"gospel" and "good news" lowercase in body text'
+    check: auto
+    state: reviewer_only
+    severity: major
+    pending: true
+  - id: SCR-10
+    title: Semicolons between references
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: SCR-11
+    title: The Scripture reference exists
+    check: auto
+    state: active
+    severity: blocker
+  - id: PUN-6
+    title: Real apostrophes, never an accent mark
+    check: auto
+    state: active
+    severity: major
+  - id: GFX-3
+    title: Scripture reference on one line
+    check: auto
+    state: reviewer_only
+    severity: minor
+  - id: GFX-4
+    title: Even spacing and margins
+    check: visual
+    by: claude
+    state: reviewer_only
+    severity: minor
+    guidance: >-
+      Look at the page images. Flag text crowding the edge of its shape or the page, uneven gaps, justified
+      lines with stretched word spacing, or misaligned elements. Quote the affected text.
+
+  # ---------------------------------------------------------------- added for full coverage
+  - id: GFX-5
+    title: Text readable against its background
+    check: visual
+    by: claude
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Look at the page images. Flag text that is hard to read because of low contrast or a busy photo behind
+      it, or type too small for its use (under about 9 pt on print). Quote the affected text.
+  - id: GFX-6
+    title: Images clear and well cropped
+    check: visual
+    by: claude
+    state: reviewer_only
+    severity: minor
+    guidance: >-
+      Look at the page images. Flag blurry or pixelated images, stretched images, awkward crops (cut-off heads,
+      hands), or a photo that doesn't fit the piece. Quote the nearest text.
+  - id: ACC-1
+    title: Images have alt text
+    check: auto
+    state: reviewer_only
+    severity: minor
+  - id: DAT-2
+    title: Weekday matches the date
+    check: auto
+    state: active
+    severity: blocker
+  - id: LNK-2
+    title: Links open
+    check: auto
+    state: active
+    severity: blocker
+  - id: CON-1
+    title: Facts match other recent pieces
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Compare this piece's dates, times, places, emails, phone numbers and links with related_pieces (other
+      recent submissions) and with the church's own facts (house_style.facts: address, phones, emails, rooms,
+      service times). Flag a fact that conflicts with another piece about the same event or ministry, or with
+      the church's facts, and name the source in the message. Don't flag different events.
+  - id: SPL-3
+    title: No doubled words
+    check: auto
+    state: active
+    severity: major
+  - id: GRM-5
+    title: Other grammar errors
+    check: assisted
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Clear grammar errors not covered by another rule: subject-verb agreement, wrong tense, a missing or
+      extra word, wrong word form ("your" for "you're", "it's" for "its").
+  - id: ACR-1
+    title: Acronyms spelled out
+    check: auto
+    state: reviewer_only
+    severity: minor
+  - id: VOI-4
+    title: Sentences under 30 words
+    check: auto
+    state: reviewer_only
+    severity: minor
+  - id: VOI-5
+    title: Clear to a first-time guest
+    check: judgment
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Someone who has never been to the church understands the piece. Flag insider names, abbreviations and
+      church jargon that aren't explained (an event or room name only regulars know, "YTH", "LifeGroup" with
+      no hint what it is).
+  - id: AIS-1
+    title: No stock AI or hype phrases
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: AIS-2
+    title: Doesn't read as AI-written or generic
+    check: judgment
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Flag copy that reads as generic or machine-written, per "Not us" in the voice profile: an opener that
+      could fit any church, stacked triads used for rhythm, "it's not just X, it's Y", rhetorical-question
+      openers, heavy em dashes, vague promises with no specifics, emoji strings. Quote the worst line and
+      suggest a plain, specific rewrite in the church's voice.
+
+  # ---------------------------------------------------------------- facts, privacy, dates in time, QR codes
+  - id: SRC-1
+    title: Facts match the church's own (facts.yaml)
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: PRV-1
+    title: No personal contact details without consent
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: PRV-2
+    title: No private details about people
+    check: judgment
+    state: reviewer_only
+    severity: major
+    guidance: >-
+      Flag private details a person may not have agreed to share: a child's full name with their age, grade,
+      school or photo; health, prayer, grief, family or money details about a named person; anything that reads
+      like a prayer request or a personal situation. Quote the line. Don't flag staff names and roles, or what
+      someone clearly shares about themselves (a testimony with their own name on it).
+  - id: DAT-3
+    title: Dates haven't already passed
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: DAT-4
+    title: Deadlines come before the event
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: QR-1
+    title: QR codes open
+    check: auto
+    state: active
+    severity: blocker
+  - id: QR-2
+    title: QR codes go where the printed link says
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: SCR-12
+    title: Quoted verses match the translation (KJV, ASV and WEB are checked word for word)
+    check: auto
+    state: reviewer_only
+    severity: major
+
+  # ---------------------------------------------------------------- print readiness (dropped for email, social, web)
+  - id: PRN-1
+    title: Images sharp enough to print (150 dpi or more)
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: PRN-2
+    title: Bleed when color runs to the edge
+    check: auto
+    state: reviewer_only
+    severity: major
+  - id: PRN-3
+    title: CMYK images when the printer asks for them
+    check: auto
+    state: "off"  # most print shops take RGB; turn on if yours asks for CMYK
+    severity: minor
+    pending: true
+  - id: PRN-4
+    title: Fonts embedded in print PDFs
+    check: auto
+    state: reviewer_only
+    severity: major

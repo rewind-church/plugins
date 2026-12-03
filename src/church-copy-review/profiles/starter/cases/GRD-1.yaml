@@ -1,0 +1,18 @@
+rule: GRD-1
+cases:
+- id: GRD-1-1
+  polarity: good
+  text: Open to Grade 5 and Grades 6-12.
+  source: 2023 style guide
+- id: GRD-1-2
+  polarity: bad
+  text: Open to fifth grade students.
+  source: 2023 style guide
+- id: GRD-1-3
+  polarity: bad
+  text: Open to 5th grade students.
+  source: 2023 style guide
+- id: GRD-1-4
+  polarity: bad
+  text: Open to students in grade 5.
+  source: 2023 style guide

@@ -1,0 +1,16 @@
+rule: PUN-2
+cases:
+- id: PUN-2-1
+  polarity: good
+  text: We are saved (Romans 6:23).
+  source: 2023 style guide
+- id: PUN-2-2
+  polarity: bad
+  text: we are saved ( romans 6:23).
+  fix: (romans
+  source: E-13 booklet
+- id: PUN-2-3
+  polarity: bad
+  text: John hit the ball.  He ran to first base.
+  fix: ball. He
+  source: 2023 style guide

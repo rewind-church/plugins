@@ -1,0 +1,15 @@
+rule: SCR-6
+cases:
+- id: SCR-6-1
+  polarity: good
+  text: Read Psalms 5 and 6 tonight.
+  source: 2023 style guide
+- id: SCR-6-2
+  polarity: good
+  text: Read Psalm 3:1–4 tonight.
+  source: 2023 style guide
+- id: SCR-6-3
+  polarity: bad
+  text: Read Psalms 3:1–4 tonight.
+  fix: Psalm 3:1–4
+  source: 2023 style guide

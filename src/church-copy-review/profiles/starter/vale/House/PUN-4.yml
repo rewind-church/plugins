@@ -1,0 +1,6 @@
+extends: existence
+message: "No apostrophe in plurals: '%s'."
+level: warning
+nonword: true
+tokens:
+  - '\b(?:[A-Z]{2,5}|\d0)[''’]s\b'

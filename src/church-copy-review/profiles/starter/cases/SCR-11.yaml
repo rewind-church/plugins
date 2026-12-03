@@ -1,0 +1,10 @@
+rule: SCR-11
+cases:
+- id: SCR-11-1
+  polarity: good
+  text: For God so loved the world (John 3:16).
+  source: Engine
+- id: SCR-11-2
+  polarity: bad
+  text: All have sinned (Romans 3:99).
+  source: Engine

@@ -1,0 +1,120 @@
+"""Sample submissions for end-to-end tests, as DOCX and PDF files. The church and its ministries are made up;
+the mistakes are the kind real print pieces carry, left in on purpose.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+HARBOR_BACK = [
+    "THANK YOU FOR BEING INTERESTED IN PARTICIPATING IN THE HARBOR!",
+    "I'M EXCITED TO INVITE YOU TO BE PART OF SOMETHING MEANINGFUL AS WE CONTINUE BUILDING A SPACE WHERE YOUTH "
+    "LIVES CAN GROW, HEAL, AND CONNECT. I BELIEVE YOU CAN MAKE A REAL IMPACT IN THE LIVES OF THE YOUTH WE SERVE.",
+    "WE'RE HAVING AN INTEREST MEETING WHERE YOU'LL HEAR THE VISION AND WHAT IT LOOKS LIKE TO BE A FACILITATOR. "
+    "I'D LOVE FOR YOU TO JOIN US.",
+    "MEETING MONDAY, MAY 18 AT 6:30PM- 8:30PM IN MAPLEGROVES BLDG E OLD YOUTH ROOM",
+]
+
+REKINDLE_LETTER = [
+    "As the Family Care Ministry prepares to launch Re:kindle at Maple Grove, your names came to mind as a couple "
+    "who could make a meaningful impact in the lives of others. Because of your faith, relationship, and heart for "
+    "people, we believe you may have the potential to serve as facilitators in this class.",
+    "Re:kindle is a marriage enrichment and restoration calss designed to help couples grow in connection, pursue "
+    "healing, and experience God's grace in every season of marriage. Through honest conversations, biblical "
+    "encouragement, and supportive community, couples are reminded that they do not have to walk through challenges alone.",
+    "We would love to invite you to an informational meeting on Monday, July 6, at 6:30pm in the K-1 Room of Building C. "
+    "This gathering is simply an opportunity to learn more about the vision of Re:kindle, what facilitation looks like, "
+    "and how God can use Maple Grove couples to help create a safe place where marriages can find hope, healing, and "
+    "growth. There is no commitment required by attending. We simply want to share the heart behind the class, answer "
+    "questions, and explore whether this might be a good fit for you.",
+    "Thank you for taking the time to prayerfully consider this invitation. We are grateful for the ways you already "
+    "invest in others, and we look forward to sharing more about this exciting new opportunity to help marriages grow "
+    "in biblical community.",
+]
+
+REKINDLE_FLYER = [
+    ("Helping cultivate better marriages", True),
+    ("Whether your marriage needs to be reignited or completely resurrected, Re|kindle is a safe place for you and "
+     "your spouse to reconnect.", False),
+    ("Informational Meeting", True),
+    ("Monday, July 6 at 6:30 pm", False),
+    ("Maple Grove Church 12345 S. Main Street, Springfield, IL 62701 Building C ~ Room K-1", False),
+    ("Questions...email Care@maplegrovechurch.com", False),
+]
+
+BOOKLET_P7 = [
+    ("What is the Gospel", True),
+    ("The word “Gospel” comes from the Greek word εὐαγγέλιον "
+     "which literally means “Good News!” The Gospel is the core of our faith and the beginning of a life with "
+     "Jesus. Saying “Yes” to Jesus means entering into His grand story of redemption and relationship.", False),
+    ("“Let me now remind you, dear brothers and sisters, of the Good News I preached to you before. You welcomed it "
+     "then, and you still stand firm in it. It is this Good News that saves you if you continue to believe the message "
+     "I told you—unless, of course, you believed something that was never true in the first place.” "
+     "1 Corinthians 15:1-2", False),
+    ("CREATION", True),
+    ("God created the world perfectly and made humans in His image to be in close realtionship with Him (Genesis 1:27).", False),
+    ("FALL", True),
+    ("Humanity Chose sin, which broke our relationship with God and introduced death, pain, and separation "
+     "(Romans 3:23, Isaiah 59:2)", False),
+    ("SIN’S CONSEQUENCES", True),
+    ("Shame, broken relationships, slavery, fear, and ultimately, death (Roamns 5:12).", False),
+    ("A SAVIOR WAS BORN", True),
+    ("God sent Jesus to restore whay was broken.", False),
+    ("WHY JESUS HAD TO DIE", True),
+    ("God´s justice demanded a payment for sin. Jesus paid that price because of His love (2 Corintians 5:21).", False),
+    ("SALVATION & RESURRECTION THROUGH JESUS", True),
+    ("Jesus lived perfectly, died on the cross for our sins, and rose again. By trusting in Him, we are saved ( romans 6:23).", False),
+    ("NEW LIFE BEGINS NOW", True),
+    ("Eternal life is nor just after death-it stars today (Ephesians 1:13-14; Galatians 2:20).", False),
+]
+
+
+def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None):
+    import pymupdf
+
+    fonts = Path("/usr/share/fonts/truetype/dejavu")
+    regular, bold = fonts / "DejaVuSans.ttf", fonts / "DejaVuSans-Bold.ttf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    if band:  # a solid color band across the top, like the re|kindle flyer's navy header
+        page.draw_rect(pymupdf.Rect(0, 0, 612, 260), color=None, fill=band)
+    y = 60
+    for text, heading in blocks:
+        size = 18 if heading else 11
+        if regular.exists():
+            name, file = ("dvb", str(bold)) if heading else ("dv", str(regular))
+        else:  # base-14 fallback: curly quotes and Greek won't survive
+            name, file = ("hebo" if heading else "helv"), None
+        rect = pymupdf.Rect(60, y, 552, y + 400)
+        rc = page.insert_textbox(rect, text, fontsize=size, fontname=name, fontfile=file)
+        used = 400 - rc if rc >= 0 else 400
+        y += used + 18
+        if y > 720:
+            page = doc.new_page(width=612, height=792)
+            y = 60
+    doc.save(str(path))
+
+
+def build(out: Path = HERE) -> dict[str, Path]:
+    import docx
+
+    out.mkdir(parents=True, exist_ok=True)
+    files = {}
+    d = docx.Document()
+    for p in REKINDLE_LETTER:
+        d.add_paragraph(p)
+    files["letter"] = out / "Rekindle invitation letter.docx"
+    d.save(str(files["letter"]))
+    files["flyer"] = out / "Rekindle flyer.pdf"
+    _pdf(files["flyer"], REKINDLE_FLYER, band=(0.17, 0.25, 0.45))
+    files["booklet"] = out / "Booklet page 7.pdf"
+    _pdf(files["booklet"], BOOKLET_P7)
+    files["harbor"] = out / "Harbor card back.pdf"
+    _pdf(files["harbor"], [(t, False) for t in HARBOR_BACK])
+    return files
+
+
+if __name__ == "__main__":
+    for k, v in build().items():
+        print(k, v)

@@ -89,11 +89,13 @@ rules, facts, and records in its own review folder.
 File and folder reviews never open a mailbox. A [configured Outlook review inbox](./church-copy-review/outlook/README.md)
 can import submissions and create reply drafts; a person sends the draft in Outlook. The engine
 automatically checks eligible public links and QR destinations. See the
-[plugin README](./church-copy-review/README.md) and [House Style setup kit](./church-copy-review/house-style/README.md).
+[plugin README](./church-copy-review/README.md) and [House Style kit](./church-copy-review/house-style/README.md).
 
 ## Maintainer validation
 
 Use Node from `.node-version`, then run `npm ci --no-audit` and `npm run validate`. CI and the tracked pre-push hook run the same static checks, for Rewind and then for Church Copy Review. It uses pinned Claude Code 2.1.300 in strict JSON mode, validates the marketplace, plugin, five skills and two commands, and proves five extended MCP checks reject unsafe fixture configurations. It does not connect to Rewind or start a model session. The minimum extended-validator version is 2.1.281; an older or unpinned executable fails the check. To compare the app's bundled copy before publication, run `npm run validate -- --mirror /absolute/path/to/rewind-plugin`.
+
+Church Copy Review's source is in [`src/church-copy-review`](./src/church-copy-review/AGENTS.md); `church-copy-review/` is built from it with `uv run src/church-copy-review/tools/build.py`. CI runs the engine tests and fails if a rebuild differs from the committed plugin.
 
 ## Support and license
 

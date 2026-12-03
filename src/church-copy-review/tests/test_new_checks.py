@@ -1,0 +1,334 @@
+"""The checks added to close the coverage gaps: headers and footers, Word design details, PowerPoint and text
+files, unreadable formats, double transcription, QR codes, print readiness, facts, privacy, dates in time,
+Scripture wording, and reviewer signals (exceptions, untouched notes, resolved notes)."""
+from __future__ import annotations
+
+import datetime as dt
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "engine"))
+
+from copyreview import checks, core, gate, parse, published, review_copy  # noqa: E402
+from copyreview.parse import _segment  # noqa: E402
+
+W14 = "http://schemas.microsoft.com/office/word/2010/wordml"
+W15 = "http://schemas.microsoft.com/office/word/2012/wordml"
+
+
+@pytest.fixture(autouse=True)
+def local_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("COPY_REVIEW_DATA", str(tmp_path / "local-data"))
+
+
+@pytest.fixture()
+def ws(tmp_path):
+    w = tmp_path / "Comms Review"
+    (w / "Submissions").mkdir(parents=True)
+    return w
+
+
+@pytest.fixture()
+def net(monkeypatch):
+    """A fake internet: every link opens unless it's listed as missing; some redirect."""
+    from copyreview import public_links
+
+    state = {"missing": set(), "redirects": {}}
+
+    def probe(url, deadline):
+        if url in state["missing"]:
+            return {"status": "broken", "http_status": 404, "reason": "not_found"}
+        return {"status": "reachable", "http_status": 200, "final_url": state["redirects"].get(url, url)}
+
+    monkeypatch.setattr(public_links, "probe", probe)
+    return state
+
+
+def png(size=(200, 200), color=(200, 40, 40)) -> bytes:
+    from PIL import Image
+
+    b = io.BytesIO()
+    Image.new("RGB", size, color).save(b, "PNG")
+    return b.getvalue()
+
+
+def qr_png(url: str) -> bytes:
+    import segno
+
+    b = io.BytesIO()
+    segno.make(url, error="m").save(b, kind="png", scale=8, border=4)
+    return b.getvalue()
+
+
+def rules(out) -> set[str]:
+    return {f["rule_id"] for f in out.get("engine_findings") or out.get("findings") or []}
+
+
+# ---------------------------------------------------------------- Word: headers, footers, design
+
+
+def test_headers_and_footers_are_checked_and_marked(ws):
+    import docx
+
+    d = docx.Document()
+    d.add_paragraph("Family Night is for everyone.")
+    d.sections[0].header.paragraphs[0].text = "Maple Grove Kids at 6:30PM"
+    d.sections[0].footer.paragraphs[0].text = "Questions? Email jenny.smith1987@gmail.com before Friday."
+    f = ws / "Submissions" / "Family night.docx"
+    d.save(str(f))
+    prep = core.prepare(str(f), str(ws))
+    sections = {s["section"] for s in prep["segments"]}
+    assert {"Header", "Footer"} <= sections
+    assert prep["segments"][0]["text"] == "Family Night is for everyone."  # body first, numbering unchanged
+    assert {"TIM-1", "PRV-1"} <= rules(prep)
+    out = core.finish(prep["doc_id"], str(ws), mode="direct")
+    with zipfile.ZipFile(out["review_copy"]) as z:
+        xml = z.read("word/comments.xml").decode()
+    assert "In the footer:" in xml and "In the header:" in xml
+
+
+# ---------------------------------------------------------------- PowerPoint, text, Markdown, unreadable formats
+
+
+def test_powerpoint_is_reviewed_in_a_word_text_copy(ws):
+    from pptx import Presentation
+
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[1])
+    s.shapes.title.text = "Family Night"
+    s.placeholders[1].text_frame.text = "Join us at 6:30PM in the gym."
+    s2 = prs.slides.add_slide(prs.slide_layouts[1])
+    s2.shapes.title.text = "Bring a friend"
+    s2.placeholders[1].text_frame.text = "Read Roamns 8:28 before you come."
+    f = ws / "Submissions" / "Announcements.pptx"
+    prs.save(str(f))
+    prep = core.prepare(str(f), str(ws))
+    assert prep["format"] == "pptx" and {"TIM-1", "SCR-5"} <= rules(prep)
+    out = core.finish(prep["doc_id"], str(ws), mode="direct", title="Announcements")
+    copy = Path(out["review_copy"])
+    assert copy.suffix == ".docx" and copy.exists()
+    scr = next(f for f in out["findings"] if f["rule_id"] == "SCR-5")
+    assert "slide 2" in scr["line"]
+    import docx
+
+    text = "\n".join(p.text for p in docx.Document(str(copy)).paragraphs)
+    assert "Slide 2" in text and "Make the changes in the original file" in text
+    cl = core.change_list(str(copy), str(ws))
+    assert "Romans 8:28" in cl["change_list"]
+
+
+def test_text_and_markdown(ws):
+    f = ws / "Submissions" / "Email blurb.md"
+    f.write_text("# Family Night\n\nJoin us at **6:30PM** in the gym. [Sign up](https://example.org/x).\n\n"
+                 "- Pizza\n- Games\n", encoding="utf-8")
+    parsed = parse.parse(f)
+    assert [s["kind"] for s in parsed["segments"]] == ["heading", "body", "body", "body"]
+    assert parsed["links"][0]["url"] == "https://example.org/x"
+    prep = core.prepare(str(f), str(ws))
+    assert "TIM-1" in rules(prep)
+    out = core.finish(prep["doc_id"], str(ws), mode="direct")
+    assert out["review_copy"].endswith(".docx")
+    t = ws / "Submissions" / "Note.txt"
+    t.write_text("Join us Thursday, March 6, 2099 at 6:30PM.\n", encoding="utf-8")
+    assert core.prepare(str(t), str(ws))["status"] == "ready"
+
+
+def test_unreadable_format_asks_the_sender_once(ws):
+    f = ws / "Submissions" / "Bulletin.pub"
+    f.write_bytes(b"\xd0\xcf\x11\xe0 not really publisher")
+    assert any(p["file_path"].endswith("Bulletin.pub") for p in core.pending(str(ws))["pending"])
+    out = core.prepare(str(f), str(ws))
+    assert out["status"] == "ask_sender" and "Publisher" in out["message"] and "PDF" in out["email"]["body"]
+    assert not any(p["file_path"].endswith("Bulletin.pub") for p in core.pending(str(ws))["pending"])
+
+
+# ---------------------------------------------------------------- double transcription
+
+
+def test_two_readings_that_disagree_are_sent_back(ws):
+    f = ws / "Submissions" / "Card.png"
+    f.write_bytes(png((400, 300), (255, 255, 255)))
+    first = "Family Night\n\nThursday, March 6, 2099 at 6:30pm in Room K-1."
+    second = "Family Night\n\nThursday, March 8, 2099 at 6:30pm in Room K-1."
+    out = core.prepare(str(f), str(ws), transcription=first, transcription_2=second)
+    assert out["status"] == "check_transcription"
+    assert out["differences"][0]["first"] == "6" and out["differences"][0]["second"] == "8"
+    ok = core.prepare(str(f), str(ws), transcription=first, transcription_2=first)
+    assert ok["status"] == "ready" and ok["transcription_checked"] is True
+    assert core.prepare(str(f), str(ws))["instructions"].startswith("This file has no text layer. Read the image(s) twice")
+
+
+# ---------------------------------------------------------------- QR codes and print
+
+
+def make_pdf(path: Path, qr: str | None = None, printed: str = "", lowres_edge=False, embed_ok=False):
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    if lowres_edge:
+        page.insert_image(pymupdf.Rect(0, 0, 612, 300), stream=png((300, 150)))
+    page.insert_text((72, 360), "Family Night", fontsize=24, fontname="helv")
+    page.insert_text((72, 400), f"Sign up at {printed}" if printed else "Join us in the gym.", fontsize=12, fontname="helv")
+    if qr:
+        page.insert_image(pymupdf.Rect(400, 500, 544, 644), stream=qr_png(qr))
+    doc.save(str(path))
+
+
+def test_qr_code_that_doesnt_open_holds_the_piece(ws, net):
+    f = ws / "Submissions" / "Card.pdf"
+    make_pdf(f, qr="https://example.org/campp", printed="example.org/camp")
+    net["missing"].add("https://example.org/campp")
+    prep = core.prepare(str(f), str(ws))
+    assert [q["target"] for q in prep["link_verification"]["qr_codes"]] == ["https://example.org/campp"]
+    qr1 = next(x for x in prep["engine_findings"] if x["rule_id"] == "QR-1")
+    assert "returned HTTP 404" in qr1["message"]
+    out = core.finish(prep["doc_id"], str(ws), sender="sam@example.org", sender_name="Sam", mode="submission",
+                      submission_key="card")
+    assert out["route"] == "submitter" and "QR code" in out["email"]["body"]
+
+
+def test_qr_code_that_goes_somewhere_else(ws, net):
+    f = ws / "Submissions" / "Card.pdf"
+    make_pdf(f, qr="https://bit.ly/abc", printed="example.org/camp")
+    net["redirects"]["https://bit.ly/abc"] = "https://example.org/retreat"
+    prep = core.prepare(str(f), str(ws))
+    qr2 = next(x for x in prep["engine_findings"] if x["rule_id"] == "QR-2")
+    assert "different destinations" in qr2["message"]
+    net["redirects"]["https://bit.ly/abc"] = "https://example.org/camp"
+    f2 = ws / "Submissions" / "Card 2.pdf"
+    make_pdf(f2, qr="https://bit.ly/abc", printed="example.org/camp")
+    assert "QR-2" not in rules(core.prepare(str(f2), str(ws)))
+
+
+def test_print_readiness(ws, net):
+    f = ws / "Submissions" / "Poster.pdf"
+    make_pdf(f, lowres_edge=True)
+    prep = core.prepare(str(f), str(ws))
+    found = {x["rule_id"]: x["message"] for x in prep["engine_findings"]}
+    assert re.search(r"prints at about 3\d dpi", found["PRN-1"])
+    assert "no bleed" in found["PRN-2"]
+    assert "RGB" in found["PRN-3"]
+    assert "Helvetica" in found["PRN-4"]
+    out = core.finish(prep["doc_id"], str(ws), mode="direct", classification={"channel": "print"})
+    assert {"PRN-1", "PRN-2", "PRN-4"} <= rules(out)  # PRN-3 is pending a team decision: reviewer only
+    assert all(f["audience"] == "reviewer" for f in out["findings"] if f["rule_id"].startswith("PRN"))
+
+
+# ---------------------------------------------------------------- facts, privacy, dates
+
+
+def seg(text):
+    return [_segment(0, text, "Test", "body")]
+
+
+def test_dates_in_time():
+    today = dt.date(2026, 12, 2)
+    assert published.check_dates_in_time(seg("Join us Sunday, March 2, 2025 for worship."), today)
+    assert not published.check_dates_in_time(seg("Classes run November 30 - December 14, 2026."), today)
+    assert not published.check_dates_in_time(seg("We started meeting back in March 2, 2019."), today)
+    assert not published.check_dates_in_time(seg("On April 30, 2003, Congress passed a law."), today)  # history
+    assert not published.check_dates_in_time(seg("Form revised July 1, 2026."), today)
+    late = published.check_dates_in_time(seg("Camp is June 12, 2027. Sign up at example.org/camp by June 20, 2027."), today)
+    assert [f["rule_id"] for f in late] == ["DAT-4"]
+
+
+def test_service_times_and_phones_use_the_facts(monkeypatch):
+    from copyreview import config
+
+    facts = {"address": "100 Main St, Springfield, IL 62701", "city": "Springfield", "phones": ["555.123.4567"],
+             "emails": ["hello@example.org"], "other_addresses": [], "rooms": [], "service_times": ["9:00am", "11:00am"]}
+    monkeypatch.setattr(config, "facts", lambda: facts)
+    found = published.check_facts(seg("Sunday services at 9:00am and 10:30am. Call 555.123.4576."))
+    msgs = [f["message"] for f in found]
+    assert any("10:30am" in f["quote"] for f in found) and not any(f["quote"].startswith("9:00") for f in found)
+    assert any("555.123.4567" in m for m in msgs)
+    assert published.check_facts(seg("Springfield, IL 62710"))[0]["fix"].endswith("62701")
+    assert published.check_privacy(seg("Call Pastor Ann at 555.987.6543."))  # not one of the church's numbers
+
+
+# ---------------------------------------------------------------- reviewer signals
+
+
+def word_thread(path: Path, replies: dict[str, str], resolved: set[str] = frozenset()):
+    """Reply to and resolve the checker's comments the way Word does (paraIds + commentsExtended.xml)."""
+    import docx
+
+    d = docx.Document(str(path))
+    first_run = next(p.runs[0] for p in d.paragraphs if p.runs)
+    for text in replies.values():
+        d.add_comment([first_run], text=text, author="Ann Reviewer", initials="AR")
+    d.save(str(path))
+    with zipfile.ZipFile(path) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    xml = parts["word/comments.xml"].decode()
+    counter = iter(range(0x10000000, 0x20000000))
+    xml = re.sub(r"<w:p(?=[ >])", lambda m: f'<w:p w14:paraId="{next(counter):08X}"', xml)
+    if "xmlns:w14" not in xml:
+        xml = xml.replace("<w:comments ", f'<w:comments xmlns:w14="{W14}" ', 1)
+    parts["word/comments.xml"] = xml.encode()
+    entries = []
+    for author, body in re.findall(r'<w:comment [^>]*w:author="([^"]*)"[^>]*>(.*?)</w:comment>', xml, re.S):
+        pid = re.findall(r'w14:paraId="([0-9A-F]{8})"', body)[-1]
+        entries.append((pid, author, "".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", body))))
+    ours = {m: pid for m in [*replies, *resolved] for pid, a, t in entries if a == review_copy.AUTHOR and m in t}
+    by_reply = {text: ours[m] for m, text in replies.items()}
+    ext = []
+    for pid, author, text in entries:
+        attrs = f' w15:paraIdParent="{by_reply[text]}"' if author != review_copy.AUTHOR and text in by_reply else ""
+        if pid in {ours[m] for m in resolved}:
+            attrs += ' w15:done="1"'
+        ext.append(f'<w15:commentEx w15:paraId="{pid}"{attrs}/>')
+    parts["word/commentsExtended.xml"] = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                                          f'<w15:commentsEx xmlns:w15="{W15}">' + "".join(ext) + "</w15:commentsEx>").encode()
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+
+
+def test_exceptions_and_silence_dont_count_against_a_rule(ws):
+    import docx
+
+    d = docx.Document()
+    d.add_paragraph("Doors open at 6:30PM and dinner is at 7:00PM.")
+    d.add_paragraph("Worship starts at 8:00 PM sharp.")
+    f = ws / "Submissions" / "Night.docx"
+    d.save(str(f))
+    prep = core.prepare(str(f), str(ws))
+    out = core.finish(prep["doc_id"], str(ws), mode="direct", classification={"publication_type": "flyer"})
+    tims = [x for x in out["findings"] if x["rule_id"] == "TIM-1"]
+    assert len(tims) == 3
+    copy = Path(out["review_copy"])
+    word_thread(copy, {f"[{tims[0]['id']} ": "Fine here"}, resolved={f"[{tims[1]['id']} "})
+    cl = core.change_list(str(copy), str(ws))
+    assert cl["decisions"] == {"accepted": 1, "accepted_fixed": 0, "overruled": 0, "exception": 1, "unreviewed": 1}
+    assert "6:30PM" not in cl["change_list"] and "7:00PM" in cl["change_list"] and "8:00 PM" in cl["change_list"]
+    row = next(r for r in core.rule_stats(str(ws))["rules"] if r["rule_id"] == "TIM-1")
+    assert (row["accepted"], row["overruled"], row["exceptions"], row["unreviewed"]) == (1, 0, 1, 1)
+    assert row["precision"] == 1.0
+    stats = json.loads((ws / "Review" / ".copy-review" / "stats.json").read_text())
+    assert stats["_by_type"]["flyer"]["TIM-1"]["accepted"] == 1
+
+
+def test_a_rule_often_wrong_for_one_kind_of_piece_stops_reaching_those_senders():
+    rule = {"id": "TIM-1", "check": "auto", "state": "active"}
+    stats = {"TIM-1": {"accepted": 30, "overruled": 2},
+             "_by_type": {"letter": {"TIM-1": {"accepted": 2, "overruled": 9}}}}
+    assert gate.effective_state(rule, stats, "flyer") == "active"
+    assert gate.effective_state(rule, stats, "letter") == "reviewer_only"
+    assert gate.effective_state(rule, stats) == "active"
+
+
+def test_classify_reply():
+    assert review_copy.classify_reply("Fine here.") == "exception"
+    assert review_copy.classify_reply("intentional") == "exception"
+    assert review_copy.classify_reply("No") == "overrule"
+    assert review_copy.classify_reply("fixed") == "accept"
+    assert review_copy.classify_reply("No problem, fixed") is None

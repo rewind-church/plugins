@@ -1,0 +1,14 @@
+rule: PUN-1
+cases:
+- id: PUN-1-1
+  polarity: good
+  text: Join us!
+  source: 2023 style guide
+- id: PUN-1-2
+  polarity: bad
+  text: Join us!!
+  source: 2023 style guide
+- id: PUN-1-3
+  polarity: bad
+  text: Really?!
+  source: 2023 style guide

@@ -1,0 +1,7 @@
+extends: existence
+message: "Use whole dollars without .00, and a dollar sign instead of 'dollars' ('%s')."
+level: warning
+nonword: true
+tokens:
+  - '\$\d+\.00\b'
+  - '(?i:\b\d+ dollars\b)'

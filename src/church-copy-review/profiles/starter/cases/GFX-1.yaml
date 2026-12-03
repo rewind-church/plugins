@@ -1,0 +1,6 @@
+rule: GFX-1
+cases:
+- id: GFX-1-1
+  polarity: good
+  text: THANK YOU FOR COMING
+  source: Short all-caps titles are fine

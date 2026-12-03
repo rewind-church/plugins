@@ -1,0 +1,14 @@
+rule: DAT-3
+cases:
+- id: DAT-3-2
+  polarity: good
+  text: The church was founded on March 2, 2003.
+  source: engine test
+- id: DAT-3-3
+  polarity: good
+  text: 'Save the date: March 1, 2099.'
+  source: engine test
+- id: DAT-3-4
+  polarity: good
+  text: On April 30, 2003, Congress passed the PROTECT Act.
+  source: engine test

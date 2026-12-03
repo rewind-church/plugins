@@ -1,0 +1,27 @@
+rule: SCR-5
+cases:
+- id: SCR-5-1
+  polarity: good
+  text: Read Galatians 5:1 today.
+  source: 2023 style guide
+- id: SCR-5-2
+  polarity: bad
+  text: Read Gal. 5:1 today.
+  fix: Galatians 5:1
+  source: 2023 style guide
+- id: SCR-5-3
+  polarity: bad
+  text: Shame, broken relationships, slavery, fear, and ultimately, death (Roamns
+    5:12).
+  fix: Romans 5:12
+  source: E-8 booklet
+- id: SCR-5-4
+  polarity: bad
+  text: Jesus paid that price because of His love (2 Corintians 5:21).
+  fix: 2 Corinthians 5:21
+  source: E-10 booklet
+- id: SCR-5-5
+  polarity: bad
+  text: By trusting in Him, we are saved ( romans 6:23).
+  fix: Romans 6:23
+  source: E-13 booklet

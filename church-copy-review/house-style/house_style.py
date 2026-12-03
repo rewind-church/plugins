@@ -11,7 +11,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = HERE / "house-style.v1.schema.json"
-ARCHIVE = HERE / "house-style-starter.zip"
+# The starter ships inside the engine bundle (installed plugin) or as profiles/starter (source tree).
+BUNDLE = HERE.parent / "copy-review-engine.mcpb"
+SOURCE_STARTER = HERE.parent / "profiles" / "starter"
 HOUSE_STYLE = "House Style"
 MAX_FILE_BYTES = 1024 * 1024
 MAX_ARCHIVE_BYTES = 8 * MAX_FILE_BYTES
@@ -40,10 +42,20 @@ def entries(archive, prefix):
     return files
 
 
+def starter():
+    """The starter house style's files, read from the engine bundle (or the source tree)."""
+    if BUNDLE.is_file():
+        with zipfile.ZipFile(BUNDLE) as z:
+            return entries(z, "profiles/starter/")
+    if SOURCE_STARTER.is_dir():
+        return {path.relative_to(SOURCE_STARTER).as_posix(): path.read_bytes()
+                for path in sorted(SOURCE_STARTER.rglob("*")) if path.is_file()}
+    raise ValueError(f"Can't find the starter: run this from the plugin folder (next to {BUNDLE.name}).")
+
+
 def init(workspace):
     target = workspace / HOUSE_STYLE
-    with zipfile.ZipFile(ARCHIVE) as z:
-        files = entries(z, f"{HOUSE_STYLE}/")
+    files = starter()
     target.mkdir()  # Existing folder, symlink, or file: never merge or overwrite it.
     for relative, data in files.items():
         path = target.joinpath(*PurePosixPath(relative).parts)
@@ -145,53 +157,22 @@ def validate(profile):
     return problems
 
 
-def build(bundle, destination):
-    with zipfile.ZipFile(bundle) as z:
-        files = entries(z, "profiles/starter/")
-    # Stable timestamps/order/permissions and no release-environment metadata.
-    with zipfile.ZipFile(destination, "x") as z:
-        for relative, content in sorted(files.items()):
-            info = zipfile.ZipInfo(f"{HOUSE_STYLE}/{relative}")
-            info.create_system = 3
-            info.external_attr = (stat.S_IFREG | 0o644) << 16
-            z.writestr(info, content, zipfile.ZIP_DEFLATED)
-
-
-def check_bundle(bundle):
-    with zipfile.ZipFile(bundle) as z:
-        canonical = entries(z, "profiles/starter/")
-    with zipfile.ZipFile(ARCHIVE) as z:
-        downloadable = entries(z, f"{HOUSE_STYLE}/")
-    mismatch = sorted(k for k in canonical.keys() | downloadable.keys() if canonical.get(k) != downloadable.get(k))
-    if mismatch:
-        raise ValueError("The download differs from the bundled starter: " + ", ".join(mismatch))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="verb", required=True)
     sub.add_parser("init", help="Copy the starter into a selected review folder without overwrite").add_argument(
         "workspace", type=Path)
     sub.add_parser("validate", help="Check the House Style folder locally").add_argument("profile", type=Path)
-    sub.add_parser("check-bundle", help="Check that the download matches the MCPB").add_argument("bundle", type=Path)
-    build_sub = sub.add_parser("build-starter", help="Create a starter ZIP from the MCPB without overwrite")
-    build_sub.add_argument("bundle", type=Path)
-    build_sub.add_argument("destination", type=Path)
     args = parser.parse_args()
     try:
         if args.verb == "init":
             print(f"Created: {init(args.workspace)}")
-        elif args.verb == "validate":
+        else:
             problems = validate(args.profile)
             if problems:
                 print("\n".join(problems), file=sys.stderr)
                 return 1
             print("House Style is valid.")
-        elif args.verb == "check-bundle":
-            check_bundle(args.bundle)
-            print("The download matches the bundled starter.")
-        else:
-            build(args.bundle, args.destination)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print(exc, file=sys.stderr)
         return 1

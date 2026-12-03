@@ -1,0 +1,16 @@
+rule: MON-1
+cases:
+- id: MON-1-1
+  polarity: good
+  text: Tickets are $5, $499, or $6.50.
+  source: 2023 style guide
+- id: MON-1-2
+  polarity: bad
+  text: Tickets are $5.00 each.
+  fix: $5
+  source: 2023 style guide
+- id: MON-1-3
+  polarity: bad
+  text: Tickets are 5 dollars each.
+  fix: $5
+  source: 2023 style guide

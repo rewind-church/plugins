@@ -1,0 +1,11 @@
+extends: existence
+message: "Capitalize '%s'."
+level: warning
+nonword: true
+tokens:
+  - '\bbible\b'
+  - '\bscriptures?\b'
+  - '\b[Hh]oly spirit\b'
+  - '\bholy Spirit\b'
+  - "\\b[Gg]od's word\\b"
+  - '\bgod\b'
