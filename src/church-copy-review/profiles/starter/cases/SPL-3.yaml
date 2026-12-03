@@ -1,0 +1,10 @@
+rule: SPL-3
+cases:
+- id: SPL-3-1
+  polarity: good
+  text: Join us for the event.
+  source: Engine
+- id: SPL-3-2
+  polarity: bad
+  text: Join us for the the event.
+  source: Engine

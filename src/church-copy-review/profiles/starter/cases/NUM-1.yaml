@@ -1,0 +1,11 @@
+rule: NUM-1
+cases:
+- id: NUM-1-1
+  polarity: good
+  text: I own three horses and 10 cows.
+  source: 2023 style guide
+- id: NUM-1-2
+  polarity: bad
+  text: I own 3 horses and ten cows.
+  fix: three horses and 10 cows
+  source: 2023 style guide

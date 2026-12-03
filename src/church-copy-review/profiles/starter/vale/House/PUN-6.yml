@@ -1,0 +1,6 @@
+extends: existence
+message: "Use a real apostrophe, not an accent mark ('%s')."
+level: error
+nonword: true
+tokens:
+  - '[´`]'

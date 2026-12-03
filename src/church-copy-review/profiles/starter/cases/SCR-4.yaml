@@ -1,0 +1,14 @@
+rule: SCR-4
+cases:
+- id: SCR-4-1
+  polarity: good
+  text: Jesus' sandals and Moses' staff
+  source: 2023 style guide
+- id: SCR-4-2
+  polarity: bad
+  text: Jesus's sandals
+  source: 2023 style guide
+- id: SCR-4-3
+  polarity: bad
+  text: Moses's staff
+  source: 2023 style guide

@@ -62,18 +62,22 @@ class HouseStyleTests(unittest.TestCase):
         self.assertIn("rules.yaml: duplicate rule ID TYP-1", problems)
         self.assertIn("rubric.yaml: assign NEW-RULE to exactly one dimension", problems)
 
-    def test_zip_rejects_escape_and_bundle_drift(self):
+    def test_init_copies_the_bundled_starter_exactly(self):
+        files = hs.starter()
+        copied = {p.relative_to(self.folder).as_posix(): p.read_bytes()
+                  for p in self.folder.rglob("*") if p.is_file()}
+        self.assertEqual(copied, files)
+
+    def test_bundle_reader_rejects_escapes(self):
         bogus = self.workspace / "bogus.zip"
         with zipfile.ZipFile(bogus, "w") as z:
             z.writestr("profiles/starter/../not-profile", "x")
-        with self.assertRaisesRegex(ValueError, "Unsafe starter entry"):
-            hs.check_bundle(bogus)
+        with zipfile.ZipFile(bogus) as z, self.assertRaisesRegex(ValueError, "Unsafe starter entry"):
+            hs.entries(z, "profiles/starter/")
         with zipfile.ZipFile(bogus, "w") as z:
-            for name in ("profile.yaml", "rules.yaml", "rubric.yaml"):
-                z.writestr(f"profiles/starter/{name}", "wrong")
-        with self.assertRaisesRegex(ValueError, "differs from the bundled starter"):
-            hs.check_bundle(bogus)
-
+            z.writestr("profiles/starter/profile.yaml", "x")
+        with zipfile.ZipFile(bogus) as z, self.assertRaisesRegex(ValueError, "missing required"):
+            hs.entries(z, "profiles/starter/")
 
 if __name__ == "__main__":
     unittest.main()

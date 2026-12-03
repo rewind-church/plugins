@@ -1,0 +1,13 @@
+# Brand fonts and colors. Leave a list empty to skip that check.
+# Fonts are matched by the start of the font's family name, lowercase, no spaces (for example "opensans").
+font_families: []
+
+# Fonts allowed for titles and headings (TYP-2), and how messages name them.
+title_families: []
+title_fonts_label: ""
+
+# Brand colors (CLR-1), like  red: "#c8102e". Large areas of other saturated colors are flagged for the reviewer.
+colors: {}
+
+# Extra approved colors (for example a licensed program's palette).
+accent_colors: []

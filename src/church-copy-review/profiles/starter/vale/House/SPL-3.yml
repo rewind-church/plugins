@@ -1,0 +1,13 @@
+extends: repetition
+message: "'%s' is repeated."
+level: error
+alpha: true
+ignorecase: true
+# Real repeats: "that that kind of love", "had had", "Holy, holy, holy".
+exceptions:
+  - that
+  - had
+  - is
+  - holy
+tokens:
+  - '[^\s]+'

@@ -1,0 +1,16 @@
+rule: SCR-8
+cases:
+- id: SCR-8-1
+  polarity: good
+  text: 1 Corinthians 15:1–2
+  source: E-3 booklet, as corrected
+- id: SCR-8-2
+  polarity: bad
+  text: was never true in the first place. 1 Corinthians 15:1-2
+  fix: 1 Corinthians 15:1–2
+  source: E-3 booklet
+- id: SCR-8-3
+  polarity: bad
+  text: Eternal life starts today (Ephesians 1:13-14; Galatians 2:20).
+  fix: Ephesians 1:13–14
+  source: E-15 booklet

@@ -1,0 +1,12 @@
+rule: VOI-2
+cases:
+- id: VOI-2-1
+  polarity: good
+  text: I must decide to let something go. I must choose to live in the moment, not
+    the past or future. I must choose to live out my new story.
+  source: 2023 style guide
+- id: VOI-2-2
+  polarity: bad
+  text: We must decide to let something go. Live in the moment, not the past or future.
+    I must choose to live out my new story.
+  source: 2023 style guide

@@ -20,20 +20,36 @@ jobs:
       - run: npm ci --no-audit
       - run: npm run test:validation-cli
       - run: npm run validate
-      - name: Test bundled Church Copy Review workflows
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
+
+  church-copy-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/church-copy-review
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      TEST_DEPS: --with-requirements engine/server.py --with pytest==9.1.1 --with segno==1.6.6 --with jsonschema==4.26.0 --with vale==3.29.0.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+      - name: Install uv (pinned)
         run: |
-          set -eu
-          bundle="church-copy-review/copy-review-engine.mcpb"
-          scratch="$(mktemp -d)"
-          trap 'rm -rf "$scratch"' EXIT
-          python3 -m venv "$scratch/test-env"
-          "$scratch/test-env/bin/pip" -q install PyYAML==6.0.3 jsonschema==4.26.0
-          unzip -tq "$bundle"
-          unzip -q "$bundle" -d "$scratch/bundle"
-          test_python="$scratch/test-env/bin/python"
-          "$test_python" church-copy-review/house-style/house_style.py check-bundle "$bundle"
-          "$test_python" -m unittest discover -s church-copy-review/house-style -p 'test_*.py'
-          PYTHONPATH="$scratch/bundle/engine" "$test_python" -m unittest discover -s tests/church-copy-review -p 'test_*.py'
-          "$test_python" tests/church-copy-review/outlook_transport.py "$scratch/bundle"
+          python3 -m venv "$RUNNER_TEMP/uv"
+          "$RUNNER_TEMP/uv/bin/pip" install -q uv==0.11.32
+          echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
+      - name: Fonts for the sample PDFs
+        run: test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || { sudo apt-get update -q && sudo apt-get install -yq fonts-dejavu-core; }
+      - name: The committed plugin is built from this source
+        run: uv run tools/build.py --check
+      - name: Engine, launcher and house style tests
+        run: uv run $TEST_DEPS pytest tests -q
+      - name: Outlook transport against a fake Graph API
+        run: uv run --with-requirements engine/server.py python tests/network/outlook_transport.py
+      - name: House style kit as shipped
+        working-directory: church-copy-review/house-style
+        run: uv run --no-project --with PyYAML==6.0.3 --with jsonschema==4.26.0 python -m unittest discover -s . -p 'test_*.py'

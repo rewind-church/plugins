@@ -1,0 +1,10 @@
+rule: SPL-1
+cases:
+- id: SPL-1-3
+  polarity: bad
+  text: made humans in His image to be in close realtionship with Him
+  source: E-5 booklet
+- id: SPL-1-4
+  polarity: bad
+  text: God sent Jesus to restore whay was broken.
+  source: E-9 booklet

@@ -1,0 +1,11 @@
+rule: PUN-3
+cases:
+- id: PUN-3-1
+  polarity: good
+  text: The event will feature games, food, and prizes.
+  source: 2023 style guide
+- id: PUN-3-2
+  polarity: bad
+  text: Come for worship, a message and fellowship.
+  fix: worship, a message, and fellowship
+  source: 2023 style guide

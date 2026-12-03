@@ -1,0 +1,16 @@
+rule: SCR-12
+cases:
+- id: SCR-12-1
+  polarity: bad
+  text: “For God so loved the world that he sent his Son” (John 3:16 KJV)
+  source: engine test
+- id: SCR-12-2
+  polarity: good
+  text: “For God so loved the world, that he gave his only begotten Son” (John 3:16
+    KJV)
+  source: engine test
+- id: SCR-12-3
+  polarity: good
+  text: '“For this is how God loved the world: He gave his one and only Son” (John
+    3:16 NLT)'
+  source: engine test

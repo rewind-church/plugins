@@ -8,3 +8,8 @@ Thumbs.db
 # Node (only if a future plugin adds tooling)
 node_modules/
 npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

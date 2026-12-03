@@ -1,0 +1,7 @@
+extends: existence
+message: "Write email addresses in lowercase ('%s')."
+level: error
+nonword: true
+tokens:
+  - '[\w.+-]*[A-Z][\w.+-]*@[\w-]+(?:\.[\w-]+)+'
+  - '[\w.+-]+@[\w.-]*[A-Z][\w.-]*\.[A-Za-z]+'

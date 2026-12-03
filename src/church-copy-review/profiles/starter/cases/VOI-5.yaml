@@ -1,0 +1,7 @@
+rule: VOI-5
+cases:
+- id: VOI-5-1
+  polarity: good
+  text: Students in Grades 6-12 meet Wednesdays at 6:30pm in the Student Center (Building
+    E).
+  source: Explains who and where

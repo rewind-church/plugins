@@ -1,0 +1,12 @@
+# When a document goes to the comms team, and what the submitter email looks like.
+max_rounds: 2          # rounds with the submitter before a document goes to review anyway
+fix_cap: 5             # most fixes listed in one submitter email
+
+# A rule changes state on its own record: assisted rules start reaching submitters once their
+# precision hits the target; any rule drops back to reviewer-only if it falls below.
+min_decisions: 10
+precision_targets:
+  auto: 0.90
+  assisted: 0.75
+  judgment: 0.75
+  visual: 0.75

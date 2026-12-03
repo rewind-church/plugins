@@ -1,0 +1,16 @@
+rule: SCR-2
+cases:
+- id: SCR-2-1
+  polarity: good
+  text: Read the Bible and trust the Holy Spirit.
+  source: 2023 style guide
+- id: SCR-2-2
+  polarity: bad
+  text: Read the bible every day.
+  fix: Bible
+  source: 2023 style guide
+- id: SCR-2-3
+  polarity: bad
+  text: We trust the holy spirit.
+  fix: Holy Spirit
+  source: 2023 style guide

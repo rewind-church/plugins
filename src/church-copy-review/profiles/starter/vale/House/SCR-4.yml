@@ -1,0 +1,6 @@
+extends: existence
+message: "For names ending in s, use just an apostrophe: '%s'."
+level: warning
+nonword: true
+tokens:
+  - '\b[A-Z][a-z]*s[''’]s\b'

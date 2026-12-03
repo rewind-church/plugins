@@ -1,0 +1,10 @@
+extends: spelling
+message: "Check the spelling of '%s'."
+level: error
+# Skip capitalized words (names) and non-English script; Bible book names are checked separately.
+# Words the dictionary lacks but that another rule flags (like "transformative" in AIS-1) go here, not in
+# accept.txt: Vale exempts accept.txt words from every rule, which would silence that rule.
+filters:
+  - '[A-Z][a-z]+'
+  - '[^\x00-\x7F]+'
+  - 'transformative'

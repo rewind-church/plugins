@@ -1,0 +1,11 @@
+# Names that must be spelled the same way within a piece (NAM-2).
+# Add a group when a ministry or event name shows up spelled more than one way, for example:
+#   - name: Grace Kids
+#     forms: ["Grace Kids", "GraceKids", "Grace kids"]
+consistent_spelling: []
+
+# Acronyms readers know without explanation (ACR-1). Anything else should be spelled out once.
+acronyms_ok: [NLT, ESV, NIV, KJV, NKJV, NASB, CSB, MSG, TPT, AMP, USA, US, TBD, BBQ, DJ, YMCA, QR, ADA, RSVP, FAQ, FAQs, AM, PM, DVD, DVDs, TV, ID, OK, PDF, CEO, ASAP, FYI, CPR, VBS, IV, II, III]
+
+# Words written in capitals for emphasis, not acronyms (ACR-1 ignores these).
+caps_words_ok: [FREE, ALL, NOW, NEW, BIG, "YES", "NO", NOT, ONLY, MUST, JOIN, LOVE, HOPE, OPEN, MORE, LAST, ONE, TWO, KIDS, FUN, YOU, OUR, THE, AND, FOR, WOW, OMG, LOL, SOON, HERE, TODAY]

@@ -1,0 +1,11 @@
+rule: SCR-10
+cases:
+- id: SCR-10-1
+  polarity: good
+  text: (Ephesians 1:13–14; Galatians 2:20)
+  source: E-17 booklet
+- id: SCR-10-2
+  polarity: bad
+  text: pain, and separation (Romans 3:23, Isaiah 59:2)
+  fix: Romans 3:23; Isaiah 59:2
+  source: E-17 booklet

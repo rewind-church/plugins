@@ -18,8 +18,8 @@ first setup. File and folder review need no Outlook account. Outlook mode requir
    and install **Church Copy Review**.
 2. Make a dedicated review folder, for example `Comms Review`. If the team shares files, use a locally
    synced OneDrive folder with access limited to the reviewers. Add an existing `House Style` folder
-   there if the church already has one. Use the [House Style setup kit](./house-style/README.md)
-   for the downloadable starter, schema and validator, or let Cowork install the same starter.
+   there if the church already has one. Otherwise setup copies in the starter. The
+   [House Style kit](./house-style/README.md) has the schema and an offline validator.
 3. In Cowork, select that folder and say **set up copy review**. Start with the bundled synthetic sample
    so you can verify that the engine loads and produces a review copy before using real documents.
 4. If the engine does not load, quit and reopen Claude Desktop. If it is still missing, stop and report
@@ -119,4 +119,7 @@ approved to share, particularly for items in an Outlook intake run. Test with sy
 
 ## For maintainers
 
-See the [marketplace repository README](../README.md#maintainer-validation) for repository validation. Static validation does not establish a native Cowork install.
+The source is in [`src/church-copy-review`](../src/church-copy-review/AGENTS.md) in this repository. This
+folder is built from it (`uv run src/church-copy-review/tools/build.py`); don't edit it by hand. CI rebuilds
+it and fails if the two differ. See the [marketplace repository README](../README.md#maintainer-validation)
+for repository validation. Static validation does not establish a native Cowork install.

@@ -1,0 +1,22 @@
+# The church's facts: the source of truth the checker compares every piece against (rule SRC-1), and that
+# Claude uses for consistency (CON-1) and room names (LOC-1). Leave a list empty to skip that check.
+#
+# address:         the main street address, with the ZIP code at the end
+# city:            the city, as written in addresses (for the ZIP code check)
+# other_addresses: other campuses or buildings people are sent to
+# phones:          the church's published phone numbers
+# emails:          the church's published email addresses (a near-miss like "outrech@" is flagged)
+# emails_complete: true if every church address is listed, so any other church address gets a note
+# rooms:           building and room names as they should be written
+# service_times:   regular weekend service times, like "9:00am"
+# events_url:      the page where events are listed
+
+address: ""
+city: ""
+other_addresses: []
+phones: []
+emails: []
+emails_complete: false
+rooms: []
+service_times: []
+events_url: ""

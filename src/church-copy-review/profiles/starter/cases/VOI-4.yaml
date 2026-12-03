@@ -1,0 +1,12 @@
+rule: VOI-4
+cases:
+- id: VOI-4-1
+  polarity: good
+  text: Join us Saturday for pancakes and games.
+  source: Short
+- id: VOI-4-2
+  polarity: bad
+  text: We would love to invite you and your whole family to come out to our big fall
+    festival this Saturday afternoon where there will be games and food and music
+    and a chance to meet some of the people who serve here every week.
+  source: 41 words

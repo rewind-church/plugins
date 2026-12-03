@@ -1,0 +1,7 @@
+rule: VOI-3
+cases:
+- id: VOI-3-2
+  polarity: bad
+  text: I BELIEVE YOU CAN MAKE A REAL IMPACT IN THE LIVES OF THE YOUTH WE SERVE. I'D
+    LOVE FOR YOU TO JOIN US.
+  source: 'B-6 Bridge card: unsigned I'

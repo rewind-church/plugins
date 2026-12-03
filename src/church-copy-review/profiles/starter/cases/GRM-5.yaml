@@ -1,0 +1,16 @@
+rule: GRM-5
+cases:
+- id: GRM-5-1
+  polarity: good
+  text: Each of the volunteers has a role.
+  source: Agreement
+- id: GRM-5-2
+  polarity: bad
+  text: Each of the volunteers have a role.
+  fix: Each of the volunteers has a role.
+  source: Agreement
+- id: GRM-5-3
+  polarity: bad
+  text: Your invited to join us.
+  fix: You're invited to join us.
+  source: Wrong word form

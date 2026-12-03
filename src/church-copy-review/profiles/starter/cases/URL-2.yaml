@@ -1,0 +1,6 @@
+rule: URL-2
+cases:
+- id: URL-2-1
+  polarity: good
+  text: Sign up to Volunteer.
+  source: 2023 style guide

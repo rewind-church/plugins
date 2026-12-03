@@ -1,0 +1,32 @@
+extends: existence
+message: "'%s' reads like stock AI or marketing copy. Say it plainly and specifically."
+level: warning
+ignorecase: true
+tokens:
+  - delve(?:s|d)? into
+  - embark(?:s|ing)? on (?:a|an|this) (?:\w+ )?journey
+  - (?:we['’]re|we are) (?:so )?(?:thrilled|excited|delighted) to (?:announce|share|introduce)
+  - thrilled to announce
+  - in today['’]s fast[- ]paced world
+  - fast[- ]paced world
+  - (?:rich )?tapestry
+  - unlock(?:s|ing)? (?:your|the|our) (?:full )?potential
+  - elevate(?:s)? your
+  - game[- ]changer
+  - seamless(?:ly)?
+  - navigate the complexities
+  - it(?:['’]s| is) important to note
+  - look no further
+  - nestled in
+  - vibrant community
+  - transformative (?:journey|experience)
+  - life[- ]changing experience
+  - foster(?:ing)? a sense of
+  - at the heart of it all
+  - harness(?:ing)? the power
+  - ever[- ]evolving
+  - a plethora of
+  - a myriad of
+  - beacon of hope
+  - unforgettable experience
+  - don['’]t miss out on this

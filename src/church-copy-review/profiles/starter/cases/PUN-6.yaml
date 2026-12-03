@@ -1,0 +1,11 @@
+rule: PUN-6
+cases:
+- id: PUN-6-1
+  polarity: good
+  text: God's justice demanded a payment for sin.
+  source: E-11 booklet, as corrected
+- id: PUN-6-2
+  polarity: bad
+  text: God´s justice demanded a payment for sin.
+  fix: God's
+  source: E-11 booklet

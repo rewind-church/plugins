@@ -1,0 +1,12 @@
+rule: SPL-2
+cases:
+- id: SPL-2-1
+  polarity: bad
+  text: Eternal life is nor just after death-it stars today
+  fix: Eternal life is not just after death—it starts today
+  source: E-14 booklet
+- id: SPL-2-3
+  polarity: bad
+  text: Humanity Chose sin, which broke our relationship with God
+  fix: Humanity chose sin
+  source: E-7 booklet

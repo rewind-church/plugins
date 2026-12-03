@@ -1,0 +1,16 @@
+rule: PUN-4
+cases:
+- id: PUN-4-1
+  polarity: good
+  text: FAQs, 30s, DVDs and photos
+  source: 2023 style guide
+- id: PUN-4-2
+  polarity: bad
+  text: Read the FAQ's first.
+  fix: FAQs
+  source: 2023 style guide
+- id: PUN-4-3
+  polarity: bad
+  text: Music from the 30's.
+  fix: 30s
+  source: 2023 style guide

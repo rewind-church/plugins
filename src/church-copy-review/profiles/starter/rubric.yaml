@@ -1,0 +1,24 @@
+# The review rubric: five questions every piece is scored on. Every rule belongs to exactly one.
+# A dimension's rating comes from its findings (any blocker or 3+ major = Needs work; any other finding =
+# Light touch; none = Ready). Claude's own rating for a dimension can only make it stricter.
+dimensions:
+  - id: accuracy
+    name: Accuracy
+    question: Are the facts complete, correct and consistent?
+    rules: [DAT-1, DAT-2, TIM-1, TIM-2, PHN-1, EML-1, URL-1, URL-2, LNK-2, SCR-5, SCR-11, CON-1, EVT-1, LOC-1, NAM-1, NAM-2, SRC-1, DAT-3, DAT-4, QR-1, QR-2, SCR-12]
+  - id: mechanics
+    name: Mechanics
+    question: Is the spelling, grammar and punctuation clean?
+    rules: [SPL-1, SPL-2, SPL-3, GRM-1, GRM-2, GRM-3, GRM-5, PUN-1, PUN-2, PUN-3, PUN-4, PUN-5, PUN-6]
+  - id: style
+    name: House style
+    question: Does it follow the house style guide?
+    rules: [MIN-1, NUM-1, NUM-2, AGE-1, GRD-1, MON-1, EML-2, LNK-1, URL-3, URL-4, TTL-1, SCR-1, SCR-2, SCR-3, SCR-4, SCR-6, SCR-7, SCR-8, SCR-9, SCR-10, ACR-1, PRV-1, PRV-2]
+  - id: voice
+    name: Voice
+    question: Does it sound like us, not generic or machine-written?
+    rules: [VOI-1, VOI-2, VOI-3, VOI-4, VOI-5, AIS-1, AIS-2]
+  - id: design
+    name: Design
+    question: Is it on brand, legible and accessible?
+    rules: [TYP-1, TYP-2, CLR-1, HYP-1, GFX-1, GFX-2, GFX-3, GFX-4, GFX-5, GFX-6, ACC-1, PRN-1, PRN-2, PRN-3, PRN-4]

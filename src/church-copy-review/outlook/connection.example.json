@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "workspace": "/absolute/path/to/Comms Review",
+  "mailbox_id": "00000000-0000-0000-0000-000000000000",
+  "mailbox_address": "copy-review@example.org",
+  "received_after": "2026-12-01T00:00:00Z",
+  "token_helper": "/absolute/path/to/your/approved/graph-token-helper"
+}

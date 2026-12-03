@@ -1,0 +1,11 @@
+rule: MIN-1
+cases:
+- id: MIN-1-1
+  polarity: good
+  text: Do you know if Preschool needs volunteers for Preschool Story Time?
+  source: 2023 style guide
+- id: MIN-1-2
+  polarity: good
+  text: Do you know if the preschool ministry needs volunteers for Preschool Story
+    Time?
+  source: 2023 style guide
