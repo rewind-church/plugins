@@ -41,8 +41,8 @@ Minor rules (fonts, colors, layout) can only go to reviewers or be off. Do not o
 
 For "turn on", "turn off", "stop flagging" or "send this to senders": find the rule with `list_rules`,
 confirm which one in a few words if it's ambiguous, then `decide`. Say what will happen from the next review
-on. In this pilot the comms team decides whether to relay feedback manually. The engine does not
-open links or visit QR code destinations; reviewers can flag those for manual verification.
+on. In this pilot the comms team decides whether to relay feedback manually. The engine checks
+whether public links and QR codes answer; reviewers verify anything it lists as unchecked.
 
 ## Facts
 

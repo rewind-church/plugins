@@ -1,13 +1,16 @@
 # Church Copy Review engine source changes
 
-The marketplace distributes the engine as an MCP bundle. `engine-source.patch`
-is the reviewable source delta from the bundle at marketplace commit
-`98706e14c1115fcfbdac5121d97115f0ae448db1`. Its original SHA-256 is
-`12f402ad9a85b9a430a92204a3cf4fa05a42316d6e2f5548cba0131433320839`.
+The engine's source of truth is the private Church Copy Review repository, which now includes these
+changes. The bundle here (0.4.1) is built from it with `scripts/pack-church-copy-review.py`, so the same
+source gives the same archive. `engine-source.patch` is kept as the reviewable record of the 0.4.1 engine
+changes (Outlook intake and the bounded link checker), measured from the bundle at marketplace commit
+`98706e14c1115fcfbdac5121d97115f0ae448db1`. After it, the rebuilt bundle also corrects the setup check's
+link message and generates the warm-up tool list from the live server, so the two can't disagree.
 
-Apply these source changes to the authoritative engine build before producing
-a future release. Do not regenerate from an older build tree and lose the fixes.
-To rebuild this particular marketplace bundle from its recorded baseline:
+Don't edit the bundle in this repository by hand: change the engine source, rebuild, and copy
+`dist/church-copy-review/` here.
+
+To rebuild the bundle as it was at commit 98706e1 plus the patch:
 
 ```sh
 repo="$(pwd)"
