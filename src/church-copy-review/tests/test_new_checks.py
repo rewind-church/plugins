@@ -94,6 +94,61 @@ def test_headers_and_footers_are_checked_and_marked(ws):
     assert "In the footer:" in xml and "In the header:" in xml
 
 
+@pytest.fixture()
+def branded(ws):
+    """A review folder whose House Style has a brand (made-up fonts and colors). The starter has none."""
+    import shutil
+
+    shutil.copytree(ROOT / "profiles" / "starter", ws / "House Style")
+    (ws / "House Style" / "brand.yaml").write_text(
+        "font_families: [montserrat, roboto]\ntitle_families: [montserrat]\ntitle_fonts_label: Montserrat\n"
+        'colors: {black: "#18191c", white: "#fafafa", red: "#c8102e"}\naccent_colors: []\n', encoding="utf-8")
+    return ws
+
+
+def test_word_fonts_and_colors_count_only_when_chosen(branded):
+    import docx
+    from docx.shared import Inches, RGBColor
+
+    plain = docx.Document()
+    plain.add_heading("Baptism Sunday", level=1)
+    plain.add_paragraph("Join us on Sunday.")
+    p1 = branded / "Submissions" / "Plain.docx"
+    plain.save(str(p1))
+    prep = core.prepare(str(p1), str(branded))
+    assert not {"TYP-1", "TYP-2", "CLR-1"} & rules(prep), "a manuscript in Word's default font isn't a design"
+
+    designed = docx.Document()
+    h = designed.add_paragraph().add_run("Baptism Sunday")
+    h.bold, h.font.name = True, "Comic Sans MS"
+    r = designed.add_paragraph().add_run("Join us on Sunday for baptisms at all three services.")
+    r.font.name, r.font.color.rgb = "Comic Sans MS", RGBColor(0x22, 0x99, 0x22)
+    designed.add_picture(io.BytesIO(png((200, 200))), width=Inches(4))
+    p2 = branded / "Submissions" / "Designed.docx"
+    designed.save(str(p2))
+    parsed = parse.parse(p2)
+    assert parsed["designed"] and parsed["images"][0]["dpi"] == 50
+    prep = core.prepare(str(p2), str(branded))
+    found = {f["rule_id"]: f["message"] for f in prep["engine_findings"]}
+    assert "Comic Sans MS" in found["TYP-1"]
+    assert "green #229922" in found["CLR-1"]
+    assert "50 dpi" in found["PRN-1"]
+    # a piece for email doesn't get print notes
+    out = core.finish(prep["doc_id"], str(branded), mode="direct", classification={"channel": "email"})
+    assert "PRN-1" not in rules(out) and "TYP-1" in rules(out)
+
+
+def test_design_checks_on_a_pdf(branded, tmp_path):
+    sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
+    import build_fixtures
+
+    flyer = build_fixtures.build(tmp_path / "fixtures")["flyer"]
+    prep = core.prepare(str(flyer), str(branded))
+    assert {"CLR-1", "TYP-2"} <= rules(prep), "a navy band and titles outside the brand's title font"
+    clr = next(f for f in prep["engine_findings"] if f["rule_id"] == "CLR-1")
+    assert "navy" in clr["message"] or "blue" in clr["message"]
+
+
 # ---------------------------------------------------------------- PowerPoint, text, Markdown, unreadable formats
 
 
