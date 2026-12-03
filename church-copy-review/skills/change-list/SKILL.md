@@ -2,7 +2,7 @@
 name: change-list
 description: >
   This skill should be used when a comms reviewer has finished a review copy and says
-  "make the change list", "I'm done reviewing", "send this to the designer", or runs /change-list on a
+  "make the change list", "I'm done reviewing", or runs /change-list on a
   file named like "... - review r1.docx" or "... - review r2.pdf".
 metadata:
   version: "0.1.0"
@@ -28,8 +28,7 @@ decisions so the checker learns from them.
    could honestly mean either. `status: "retry"` → the file is open in Word: ask them to close it, then
    run again.
 4. If `conflicts` is not empty, show them first, plainly: the quoted text and the two instructions. Ask the
-   reviewer which one to keep, then tell them to fix that item in the change list file. Don't send anything
-   to the designer while a conflict is open.
+   reviewer which one to keep, then tell them to fix that item in the change list file before sharing it.
 5. Report in four lines:
    - The scorecard from the review (`scorecard`), one short line: "Accuracy: Needs work | Voice: Light touch ...".
    - Where the change list is (`change_list_file`) and how many items it has.
@@ -38,4 +37,5 @@ decisions so the checker learns from them.
    - "Your overrules and additions were saved as draft cases for tuning."
 6. Show the change list text (`change_list`) so the reviewer can check it before sending it on.
 
-Never edit the change list's wording yourself unless the reviewer asks.
+Never edit the change list's wording yourself unless the reviewer asks. Do not contact the designer or
+create a mail draft; the reviewer shares the finished list.

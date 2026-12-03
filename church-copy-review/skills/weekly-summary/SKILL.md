@@ -17,7 +17,7 @@ nothing on its own: the team decides.
    `Review/Review log.csv` and `Review/Review dashboard.html`.
 2. Write the summary, same layout every time, bottom line first:
 
-   **This week:** N reviews (N back to the sender, N to the comms team), N change lists. One sentence on
+   **This week:** N reviews, N change lists. Never describe legacy routes as mail sent. One sentence on
    anything unusual.
 
    **Waiting on the comms team:** each title in `waiting_on_comms_team`, oldest first. Skip if none.
@@ -31,8 +31,8 @@ nothing on its own: the team decides.
    - "Fine here" exceptions: count only, unless one rule has several.
 
    **Proposals** (only those the record supports), numbered:
-   - each `ready_to_promote`: "Let X reach senders: right N% of the time over N decisions."
-   - each `ready_to_decide`: "Decide X: reviewers accepted it N%. Suggest: reaches senders | off."
+   - each `ready_to_promote`: "Mark X as suitable for human-relayed feedback: right N% of the time over N decisions."
+   - each `ready_to_decide`: "Decide X: reviewers accepted it N%. Suggest: feedback for manual relay | off."
    - each `consider_turning_off`: "Turn off X, or rewrite it: right only N% of the time."
    - each missed item that keeps coming up: "Teach the checker: ..." (the add-case skill does this).
 
@@ -41,7 +41,7 @@ nothing on its own: the team decides.
 
 3. In a conversation, ask which proposals to apply. Apply each yes with `house_style` and the proposal's
    `do` (for example `decide: {"ACR-1": "active"}`), then confirm in one line.
-4. In a scheduled run, don't change anything. If a review inbox and Microsoft 365 are available and the
-   prompt names who gets the summary, send it to them; otherwise leave it as the run's report.
+4. In an existing scheduled run, leave the summary in the run report. Do not query or use a mailbox,
+   create a draft, send an email, or change task settings.
 
 Keep it under a screen. Link the dashboard file by name: `Review/Review dashboard.html`.

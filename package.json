@@ -2,7 +2,8 @@
   "name": "rewind-plugin-validation",
   "private": true,
   "scripts": {
-    "validate": "node scripts/verify-public-plugin.mjs && node scripts/verify-church-copy-review.mjs",
+    "validate": "node scripts/validate-plugins.mjs",
+    "test:validation-cli": "node --test scripts/validate-plugins.test.mjs",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "engines": { "node": "22.23.3" },

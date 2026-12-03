@@ -52,6 +52,9 @@ Voice and AI slop:
 
 Accuracy:
 
+- Never open links or QR destinations in a submission. Flag publication links for manual verification;
+  comparing against known house-style facts is not proof the destination works.
+
 - **CON-1** (matches other pieces): compare `facts` in `related_pieces` with this piece. Only flag the same
   event or ministry with a different date, time, place, email, phone or link, and name the other piece:
   "The fall retreat flyer says Building A, Room 101."

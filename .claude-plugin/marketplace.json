@@ -24,7 +24,7 @@
     {
       "name": "church-copy-review",
       "source": "./church-copy-review",
-      "description": "Checks church publications (Word, PDF, PowerPoint, images) against the church's own house style, voice and brand. Senders get quick fixes; the comms team gets review copies, change lists and a review log.",
+      "description": "Checks church publications (Word, PDF, PowerPoint, images) against the church's house style. The comms team gets annotated review copies, designer change lists, and draft feedback for human approval.",
       "keywords": [
         "church",
         "communications",

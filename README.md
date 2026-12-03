@@ -78,25 +78,16 @@ The [Planning Center setup guide](./docs/planning-center-setup.md) and [access g
 
 ## Church Copy Review
 
-Checks a church's publications (Word, PDF, PowerPoint, text, JPEG and PNG) against the church's own house
-style: its style guide, voice, brand and facts. Like a copy desk, it sends a piece back to its sender only
-with questions only they can answer (a weekday that doesn't match the date, or a Bible reference, link or
-QR code that doesn't exist). Everything else goes to the comms team as a review copy with every note as a
-comment in the file, then a numbered change list for the designer. Every document still ends with a person.
+Church Copy Review is a separate Cowork plugin for reviewing church publications against the comms team's
+house style. It creates annotated review copies and designer change lists. Each church keeps its style
+rules, facts, and records in its own review folder.
 
-The plugin holds no church's details. Each church's rules, voice, brand, names, facts and examples live in a
-`House Style` folder in its own review folder, which the comms team edits.
+1. In Claude Desktop, add or sync the `rewind-church/plugins` marketplace and install **Church Copy Review**.
+2. In Cowork, select a dedicated review folder and say **set up copy review**.
+3. Start with a synthetic file, then review only the files you select or explicitly submit from that folder.
 
-1. In the Claude desktop app, open **Customize → Plugins**, add the `rewind-church/plugins` marketplace (or
-   sync it), and add **Church Copy Review**.
-2. Connect Microsoft 365 under Connectors if submissions come by email.
-3. Start a task in a OneDrive folder for reviews and type **set up copy review**.
-
-The engine runs on the reviewing computer. Its first start downloads uv, the Vale style checker (both
-checked against fixed SHA-256 values), Python and the engine's locked packages; after that it runs offline,
-except for checking the links and QR codes in a document. Records stay in the church's review folder:
-findings with short quotes and a review log, never a document's full text. See the
-[plugin README](./church-copy-review/README.md).
+For a file received by email, save it yourself and ask Cowork for a copy/paste feedback preview if needed.
+This pilot never opens Outlook, creates mailbox drafts, sends email, or follows document links or QR codes. See the [plugin README](./church-copy-review/README.md) for the full workflow.
 
 ## Maintainer validation
 

@@ -15,13 +15,14 @@ The house style is the `House Style` folder in the review folder: the church's r
 facts and examples. The comms team owns it. This skill shows it and changes it through the
 `copy-review-engine` tools, so the files stay valid and every change is logged.
 
-Use plain words. Say "reaches senders", "reviewers only" and "off", not the state names.
+Use plain words. “Sender feedback” marks guidance for the comms team to relay if appropriate; no
+email or drafts are created by this plugin. Other rule states are “reviewers only” and “off”.
 
 ## Show it
 
 Call `house_style` with the workspace and `list_rules: true`. Answer what was asked. For "what do we check",
 group the rules by the scorecard (accuracy, mechanics, house style, voice, design) in a few lines each, and
-say how many reach senders.
+say how many are suitable for human-relayed feedback.
 
 ## Decide pending style choices
 
@@ -31,18 +32,17 @@ say how many reach senders.
 1. Say what the rule checks in one plain sentence, with a before and after example from its cases or
    guidance.
 2. If `rule_stats` has a record for it, add one line: how often reviewers accepted it.
-3. Ask: reach senders, reviewers only, or off. Offer "skip for now".
+3. Ask: eligible for human-relayed feedback, reviewers only, or off. Offer "skip for now".
 4. Save each answer right away with `house_style` and `decide: {rule_id: active | reviewer_only | off}`.
 
-Minor rules (fonts, colors, layout) can only go to reviewers or be off. Don't offer "reaches senders" for
-them. When done, list what changed in one line each.
+Minor rules (fonts, colors, layout) can only go to reviewers or be off. Do not offer submitter feedback for them. When done, list what changed in one line each.
 
 ## Change a rule
 
 For "turn on", "turn off", "stop flagging" or "send this to senders": find the rule with `list_rules`,
 confirm which one in a few words if it's ambiguous, then `decide`. Say what will happen from the next review
-on. A rule set to reach senders only does so for style notes; only the engine's own fact checks (weekday,
-Bible reference, link, QR code) ever send a piece back.
+on. In this pilot the comms team decides whether to relay feedback manually. The engine does not
+open links or visit QR code destinations; reviewers can flag those for manual verification.
 
 ## Facts
 

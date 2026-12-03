@@ -2,7 +2,7 @@
   "name": "church-copy-review",
   "displayName": "Church Copy Review",
   "version": "0.4.0",
-  "description": "Checks church publications against the church's own house style (style guide, voice, brand), sends submitters quick fixes, and gives the comms team review copies and designer change lists.",
+  "description": "Checks church publications against the church's house style. Gives the comms team annotated review copies, designer change lists, and draft feedback for human approval.",
   "author": {
     "name": "Rewind",
     "url": "https://rewind.church"
