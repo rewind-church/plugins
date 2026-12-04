@@ -500,11 +500,14 @@ def add_case(rule_id: str, polarity: str, text: str, workspace: str = "", fix: s
 
 
 def house_style(workspace: str = "", install_starter: bool = False, details: dict | None = None,
-                list_rules: bool = False, decide: dict | None = None, facts: dict | None = None) -> dict:
+                list_rules: bool = False, decide: dict | None = None, facts: dict | None = None,
+                references: list | None = None) -> dict:
     """Which house style this review folder uses, and where to edit it. install_starter copies the starter
     house style into <review folder>/House Style when there isn't one. details updates its profile.yaml
     (name, short_name, team_name, website, email_domain, bible_translation). decide sets rules' states
-    {rule_id: active | reviewer_only | off} (the team's policy decisions). facts updates facts.yaml."""
+    {rule_id: active | reviewer_only | off} (the team's policy decisions). facts updates facts.yaml.
+    references replaces the church's own sites or pages the website check reads (an empty list falls back to
+    the website)."""
     import shutil
 
     import yaml
@@ -534,6 +537,23 @@ def house_style(workspace: str = "", install_starter: bool = False, details: dic
         data.update({k: str(v).strip() for k, v in details.items() if k in allowed and str(v).strip()})
         with store.lock():
             path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    if references is not None:
+        from . import website
+
+        if not config.in_workspace():
+            raise ValueError("This review folder has no House Style folder yet; install the starter first.")
+        if not isinstance(references, list) or len(references) > 20:
+            raise ValueError("references is a list of up to 20 web addresses.")
+        urls = list(dict.fromkeys(website.check_reference(u) for u in references if str(u).strip()))
+        path = config.profile_dir() / "profile.yaml"
+        with store.lock():
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            if urls:
+                data["references"] = urls
+            else:
+                data.pop("references", None)
+            path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        _log(store, "references_updated", count=len(urls))
     decided = []
     if decide:
         with store.lock():
@@ -553,6 +573,7 @@ def house_style(workspace: str = "", install_starter: bool = False, details: dic
         "church": p.get("name"),
         "signs_emails_as": p.get("team_name"),
         "website": p.get("website"),
+        "website_check_reads": _references(),
         "rules": len(rules),
         "rules_reaching_senders": sum(r.get("state") == "active" for r in rules.values()),
         "examples": sum(len(v) for v in config.cases().values()),
@@ -565,6 +586,24 @@ def house_style(workspace: str = "", install_starter: bool = False, details: dic
                            **({"pending": True} if r.get("pending") else {})}
                           for rid, r in rules.items()]} if list_rules else {}),
     }
+
+
+def _references() -> list[str]:
+    from . import website
+
+    return website.references()
+
+
+def website_check(workspace: str = "", page_texts: list | None = None, max_pages: int = 30) -> dict:
+    """Read the church's own pages, check them with the house style's rules, compare their facts with facts.yaml,
+    and write Review/Website check.html for the comms team."""
+    from . import website
+
+    store = Store(resolve_workspace(workspace))
+    result = website.run(store, page_texts, max_pages)
+    if result.get("status") != "no_references":
+        _log(store, "website_checked", pages=result.get("pages_checked"), issues=result.get("issues"))
+    return result
 
 
 def house_style_brief() -> dict:

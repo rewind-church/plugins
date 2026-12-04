@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 
@@ -52,22 +53,34 @@ def read_tools() -> dict:
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
     ]
-    proc = subprocess.run(
-        [uv, "run", "--quiet", "--frozen", "--script", str(SRC / "engine" / "server.py")],
-        input="".join(json.dumps(m) + "\n" for m in msgs), capture_output=True, text=True, timeout=600,
-    )
+    # Keep the engine's input open until it answers tools/list: on end of input it may stop before answering.
+    proc = subprocess.Popen([uv, "run", "--quiet", "--frozen", "--script", str(SRC / "engine" / "server.py")],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    timer = threading.Timer(600, proc.kill)
+    timer.start()
     init, tools = None, None
-    for line in proc.stdout.splitlines():
+    try:
+        proc.stdin.write("".join(json.dumps(m) + "\n" for m in msgs))
+        proc.stdin.flush()
+        for line in proc.stdout:
+            try:
+                m = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if m.get("id") == 1:
+                init = m["result"]
+            elif m.get("id") == 2:
+                tools = m["result"]["tools"]
+                break
+    finally:
+        timer.cancel()
+        proc.stdin.close()
         try:
-            m = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if m.get("id") == 1:
-            init = m["result"]
-        elif m.get("id") == 2:
-            tools = m["result"]["tools"]
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
     if tools is None:
-        sys.exit(f"Couldn't read the engine's tools:\n{proc.stderr[-2000:]}")
+        sys.exit(f"Couldn't read the engine's tools:\n{proc.stderr.read()[-2000:]}")
     return {"instructions": (init or {}).get("instructions", ""), "tools": tools}
 
 

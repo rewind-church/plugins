@@ -5,7 +5,7 @@ description: >
   "what should we change in the checker", "what did reviewers overrule", "what is the checker missing", or
   runs /weekly-summary, and when a scheduled task asks for the weekly summary.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Weekly summary
@@ -35,6 +35,9 @@ nothing on its own: the team decides.
    - each `ready_to_decide`: "Decide X: reviewers accepted it N%. Suggest: feedback for manual relay | off."
    - each `consider_turning_off`: "Turn off X, or rewrite it: right only N% of the time."
    - each missed item that keeps coming up: "Teach the checker: ..." (the add-case skill does this).
+
+   **Website:** if `Review/Website check.html` exists, one line: when it ran and how many things to fix.
+   If it's more than a month old or missing, offer "check our website". Skip otherwise.
 
    **Untouched notes:** `notes_left_unreviewed`. If it's more than half, say that untouched notes don't
    tune the rules, and that replying "No" or "Fine here" takes a second.

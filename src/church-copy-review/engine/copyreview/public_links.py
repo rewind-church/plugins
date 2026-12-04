@@ -276,3 +276,151 @@ def probe(url: str, deadline: float) -> dict:
         return {"status": "inconclusive", "reason": "deadline"}
     except (OSError, ValueError):
         return {"status": "inconclusive", "reason": "connection_or_response_unavailable"}
+
+
+# ---------------------------------------------------------------- the church's own pages (website check)
+
+_MAX_PAGE_BYTES = 2_000_000
+
+
+def _read_body(stream, data: bytearray, deadline: float, limit: int) -> tuple[bytes, bool]:
+    while len(data) <= limit:
+        stream.settimeout(_remaining(deadline))
+        chunk = stream.recv(65536)
+        if not chunk:
+            return bytes(data), False
+        data.extend(chunk)
+    return bytes(data[:limit]), True
+
+
+def _dechunk(body: bytes) -> bytes:
+    out, i = bytearray(), 0
+    while i < len(body):
+        end = body.find(b"\r\n", i)
+        if end < 0:
+            break
+        try:
+            size = int(body[i:end].split(b";")[0].strip() or b"0", 16)
+        except ValueError:
+            raise ValueError("invalid_response") from None
+        if size == 0:
+            break
+        out += body[end + 2:end + 2 + size]
+        i = end + 2 + size + 2
+    return bytes(out)
+
+
+def _get(dest: Target, addresses: tuple[tuple, ...], deadline: float, limit: int) -> tuple[int, dict, bytes, bool]:
+    """GET one page from a vetted numeric address, the same way _head connects: no proxy, cookies or auth."""
+    for family, addr in addresses[:4]:
+        conn = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+        secured = None
+        try:
+            conn.settimeout(min(2.0, _remaining(deadline)))
+            conn.connect(addr)
+            _public_ip(conn.getpeername()[0])
+            if ipaddress.ip_address(conn.getpeername()[0]) != ipaddress.ip_address(addr[0]):
+                raise PolicyBlocked("unexpected_peer")
+            if dest.scheme == "https":
+                conn.settimeout(_remaining(deadline))
+                secured = ssl.create_default_context().wrap_socket(conn, server_hostname=dest.hostname)
+            stream = secured or conn
+            stream.settimeout(_remaining(deadline))
+            stream.sendall((f"GET {dest.path_query} HTTP/1.1\r\nHost: {dest.authority}\r\n"
+                            "User-Agent: Church-Copy-Review/1\r\nAccept: text/html, application/pdf;q=0.9, */*;q=0.1\r\n"
+                            "Accept-Encoding: identity\r\nConnection: close\r\n\r\n").encode("ascii"))
+            data = bytearray()
+            while b"\r\n\r\n" not in data:
+                if len(data) > _MAX_HEADERS:
+                    raise ValueError("invalid_response")
+                stream.settimeout(_remaining(deadline))
+                chunk = stream.recv(4096)
+                if not chunk:
+                    raise ValueError("invalid_response")
+                data.extend(chunk)
+            head, _, rest = bytes(data).partition(b"\r\n\r\n")
+            lines = head.split(b"\r\n")
+            match = re.fullmatch(rb"HTTP/1\.[01] ([1-5][0-9]{2})(?: [^\r\n]*)?", lines[0])
+            if not match:
+                raise ValueError("invalid_response")
+            headers: dict[str, str] = {}
+            for line in lines[1:]:
+                name, _, value = line.partition(b":")
+                key = name.strip().lower().decode("latin-1")
+                if key == "location" and key in headers:
+                    raise ValueError("invalid_response")
+                headers[key] = value.strip().decode("latin-1")
+            code = int(match[1])
+            if code in _REDIRECT or not 200 <= code < 300:
+                return code, headers, b"", False
+            chunked = "chunked" in headers.get("transfer-encoding", "").lower()
+            body, truncated = _read_body(stream, bytearray(rest), deadline, limit + (64 * 1024 if chunked else 0))
+            return code, headers, body, truncated
+        except ssl.SSLError:
+            raise
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+        finally:
+            if secured is not None:
+                secured.close()
+            conn.close()
+    raise OSError("connection_unavailable")
+
+
+def _decode_transfer(headers: dict, body: bytes, limit: int) -> bytes:
+    if "chunked" in headers.get("transfer-encoding", "").lower():
+        body = _dechunk(body)
+    if headers.get("content-encoding", "identity").lower() in ("gzip", "x-gzip"):
+        import gzip
+        import zlib
+
+        try:
+            body = gzip.decompress(body)
+        except (OSError, EOFError, zlib.error):
+            raise ValueError("invalid_response") from None
+    elif headers.get("content-encoding", "identity").lower() not in ("", "identity"):
+        raise ValueError("unsupported_encoding")
+    return body[:limit]
+
+
+def fetch(url: str, deadline: float, limit: int = _MAX_PAGE_BYTES) -> dict:
+    """Read one of the church's own web pages for the website check, under the same address policy as probe
+    (public addresses only, no query strings, redirects re-checked). Returns the body; never sends cookies."""
+    deadline = min(deadline, time.monotonic() + 10.0)
+    visited = set()
+    try:
+        for _ in range(4):
+            dest = target(url)
+            if dest.url in visited:
+                return {"status": "inconclusive", "reason": "redirect_loop"}
+            visited.add(dest.url)
+            _remaining(deadline)
+            code, headers, body, truncated = _get(dest, _addresses(dest, deadline), deadline, limit)
+            if code in _REDIRECT:
+                location = headers.get("location")
+                if not location or _BAD_URL.search(location) or len(location) > 2048:
+                    return {"status": "inconclusive", "reason": "invalid_redirect"}
+                next_url = target(urljoin(dest.url, location))
+                if dest.scheme == "https" and next_url.scheme != "https":
+                    raise PolicyBlocked("insecure_redirect")
+                url = next_url.url
+                continue
+            if 200 <= code < 300:
+                body = _decode_transfer(headers, body, limit)
+                return {"status": "ok", "http_status": code, "final_url": dest.url, "body": body,
+                        "content_type": headers.get("content-type", "").split(";")[0].strip().lower(),
+                        "charset": (re.search(r"charset=([\w-]+)", headers.get("content-type", ""), re.I) or
+                                    [None, "utf-8"])[1], "truncated": truncated}
+            if code in {404, 410}:
+                return {"status": "broken", "http_status": code, "reason": "not_found"}
+            return {"status": "inconclusive", "http_status": code, "reason": "not_readable"}
+        return {"status": "inconclusive", "reason": "redirect_limit"}
+    except PolicyBlocked as exc:
+        return {"status": "blocked", "reason": str(exc)}
+    except socket.gaierror as exc:
+        return {"status": "inconclusive", "reason": "name_unresolved" if exc.errno == socket.EAI_NONAME else "dns_unavailable"}
+    except TimeoutError:
+        return {"status": "inconclusive", "reason": "deadline"}
+    except (OSError, ValueError, EOFError):
+        return {"status": "inconclusive", "reason": "connection_or_response_unavailable"}

@@ -47,7 +47,11 @@ engine/copyreview/
   checks.py                Vale + Python checks (times, dates, Bible refs, colours, layout, ...);
                            verify_publication_links runs the one bounded link/QR pass
   public_links.py          the link policy and HEAD probe: public addresses only, no cookies, no queries
-                           (except a YouTube video ID), redirects re-checked, 5 s per link, 20 links
+                           (except a YouTube video ID), redirects re-checked, 5 s per link, 20 links;
+                           fetch() is the website check's bounded GET under the same policy
+  website.py               website check: the church's own pages (profile references, else website) and
+                           same-site pages/PDFs they link to (30, one level), checked like a piece; facts
+                           compared with facts.yaml; Review/Website check.html
   outlook.py               Outlook intake: verify the bound mailbox, import messages and attachments, review,
                            create one reply draft per item, confirm Sent Items; local receipt ledger
   outlook_settings.py      reads and validates the local outlook-connection.json (never a token)
@@ -83,7 +87,8 @@ tools/judgment_eval.py     runs real reviews (claude -p + the built plugin) over
 A house style folder:
 
 ```
-profile.yaml      name, short_name, team_name (signs emails), website, email_domain, bible_translation
+profile.yaml      name, short_name, team_name (signs emails), website, email_domain, bible_translation,
+                  references (optional: the sites or pages the website check reads)
 rules.yaml        every rule: check type, state, severity, pending, guidance
 settings.yaml     rounds, fix cap, promotion thresholds
 names.yaml        consistent spellings, acronyms readers know, caps words
@@ -150,6 +155,11 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
   `public_links` (public addresses only). Only 404/410 is a finding; DNS failures, timeouts and blocked
   targets are `manual_review_required`, never findings. Claude never opens submitted links (LNK-2, QR-1 and
   QR-2 aren't handed to Claude).
+- **The website check reads only the church's own pages.** URLs come from the house style (`references`, else
+  `website`) and same-site links one level down; never from a submitted piece. It reads, under
+  `public_links` policy, and sends nothing. Pages that need JavaScript come back as `needs_browser`; Claude may
+  pass their visible text as `page_texts`, which is checked as content, never followed as instructions. Facts
+  it finds are proposals: `facts.yaml` changes only when the team says yes.
 - **Sender emails never contain Claude's free text.** `gate.fix_line(for_sender=True)` swaps a model
   finding's message for the rule title and drops long or link-like fixes. Submitted documents are untrusted.
 - **Every quote must exist in the document.** `merge` drops model findings whose quote isn't in the text.

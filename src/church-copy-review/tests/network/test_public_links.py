@@ -180,5 +180,86 @@ class EngineWiring(unittest.TestCase):
         probe.assert_not_called()
 
 
+
+class FakeSocket:
+    """A TCP socket that answers with canned bytes and records what was sent."""
+
+    def __init__(self, chunks, sent):
+        self.chunks, self.sent, self.addr = list(chunks), sent, None
+
+    def __call__(self, *args):
+        return self
+
+    def settimeout(self, value):
+        pass
+
+    def connect(self, addr):
+        self.addr = addr
+
+    def getpeername(self):
+        return self.addr
+
+    def sendall(self, data):
+        self.sent.append(data)
+
+    def recv(self, size):
+        return self.chunks.pop(0) if self.chunks else b""
+
+    def close(self):
+        pass
+
+
+class PageFetch(unittest.TestCase):
+    """The website check's GET: the church's own pages, under the same address policy as probe."""
+
+    def fetch(self, url, chunks, limit=2_000_000):
+        sent = []
+        with patch.object(p, "_addresses", return_value=((socket.AF_INET, (PUBLIC, 80)),)), \
+                patch.object(socket, "socket", FakeSocket(chunks, sent)):
+            return p.fetch(url, deadline(), limit), sent
+
+    def test_reads_a_page_without_cookies_or_credentials(self):
+        result, sent = self.fetch("http://public.example/about", [
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHel",
+            b"lo\r\n6\r\n world\r\n0\r\n\r\n"])
+        self.assertEqual((result["status"], result["body"], result["content_type"], result["charset"]),
+                         ("ok", b"Hello world", "text/html", "utf-8"))
+        request = sent[0].decode()
+        self.assertTrue(request.startswith("GET /about HTTP/1.1\r\nHost: public.example\r\n"))
+        for header in ("Cookie", "Authorization", "Referer"):
+            self.assertNotIn(header, request)
+
+    def test_a_large_page_is_cut_at_the_limit(self):
+        result, _ = self.fetch("http://public.example/", [b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n",
+                                                          b"x" * 50, b"y" * 50], limit=60)
+        self.assertEqual((len(result["body"]), result["truncated"]), (60, True))
+
+    def test_missing_pages_and_errors_are_not_read(self):
+        result, _ = self.fetch("http://public.example/gone", [b"HTTP/1.1 404 Not Found\r\n\r\nnope"])
+        self.assertEqual(result, {"status": "broken", "http_status": 404, "reason": "not_found"})
+        result, _ = self.fetch("http://public.example/", [b"HTTP/1.1 200 OK\r\nContent-Encoding: br\r\n\r\nxx"])
+        self.assertEqual(result["status"], "inconclusive")
+
+    def test_queries_private_addresses_and_actions_are_never_fetched(self):
+        with patch.object(p, "_addresses") as lookup:
+            for url in ("https://public.example/events?id=7", "http://127.0.0.1/", "https://localhost/",
+                        "https://public.example/account/sign-in", "file:///etc/passwd"):
+                with self.subTest(url=url):
+                    self.assertEqual(p.fetch(url, deadline())["status"], "blocked")
+            lookup.assert_not_called()
+
+    def test_redirects_are_checked_again(self):
+        with patch.object(socket, "getaddrinfo", side_effect=[[answer(PUBLIC)], [answer("10.0.0.2")]]), \
+                patch.object(p, "_get", return_value=(302, {"location": "https://intranet.example/"}, b"", False)) as get:
+            self.assertEqual(p.fetch("https://public.example/", deadline())["status"], "blocked")
+            get.assert_called_once()
+
+    def test_gzip_bodies_are_unpacked(self):
+        import gzip
+
+        self.assertEqual(p._decode_transfer({"content-encoding": "gzip"}, gzip.compress(b"<p>Hi</p>"), 100), b"<p>Hi</p>")
+        with self.assertRaises(ValueError):
+            p._decode_transfer({"content-encoding": "gzip"}, b"not gzip", 100)
+
 if __name__ == "__main__":
     unittest.main()

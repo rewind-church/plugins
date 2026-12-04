@@ -118,6 +118,8 @@ def check(segments: list[dict]) -> list[dict]:
                 name, problem = resolve_book(tail)
                 start = m.start("book") + book_tok.rfind(tail)
                 book_tok = tail
+            if problem == "case" and book_tok.isupper():
+                problem = None  # "ACTS 2:42" set in capitals is styling, not a misspelled book
             if name is None:
                 # not a book ("place. 1 Corinthians"): look again just past the first word
                 first = m.group("book").split()[0]
