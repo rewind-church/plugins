@@ -3,6 +3,9 @@ name: ""                     # for example: Grace Community Church
 short_name: ""               # how the name is written in copy, for example: Grace Community
 team_name: The Communications Team   # signs the emails that go back to senders
 website: ""                  # for example: gracecommunity.org (used to check this computer is online)
+# references:                # the sites or pages the website check reads (list the website too); none: the website
+#   - https://gracecommunity.org
+#   - https://app.gracecommunity.org
 email_domain: ""             # staff email addresses, for example: gracecommunity.org
 other_email_domains: []
 bible_translation: ""        # the default translation, for example: NIV

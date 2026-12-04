@@ -5,7 +5,8 @@ copies the starter `House Style` folder into the review folder. If `House Style`
 already exists, setup keeps your files and never replaces them. Setup doesn't
 configure Outlook.
 
-1. Fill in `profile.yaml` with the names and writing conventions you use.
+1. Fill in `profile.yaml` with the names and writing conventions you use. To have **check our website**
+   read more than your website (an app site, a second domain), list them under `references`.
 2. Add approved public information in `facts.yaml`, fonts and colors in
    `brand.yaml`, and spellings in `names.yaml`. Leave unknown facts blank.
 3. Add approved writing examples to `voice/exemplars.md`. Start with material

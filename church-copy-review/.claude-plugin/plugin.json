@@ -1,7 +1,7 @@
 {
   "name": "church-copy-review",
   "displayName": "Church Copy Review",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Checks church publications against the church's house style. Gives the comms team annotated review copies, designer change lists, and draft feedback for human approval.",
   "author": {
     "name": "Rewind",

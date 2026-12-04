@@ -65,6 +65,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "references": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^(https?://)?[^\\s?#]+$"
+          },
+          "description": "The church's own sites or pages the website check reads. Empty or missing: the website."
         }
       },
       "additionalProperties": false,

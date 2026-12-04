@@ -44,6 +44,15 @@ OneDrive sync, and annotation round trips must be verified on the target compute
 5. Open `Review/Review log.csv` or `Review/Review dashboard.html` for status. Say **weekly summary**
    to see what reviewers corrected and what rules they might change.
 
+### The church's own website
+
+Say **check our website** to run the same checks on the church's live pages: the website in the house
+style (or the sites listed as `references` in `profile.yaml`, such as an app site), and the pages and PDFs
+they link to on the same sites, up to 30. It writes `Review/Website check.html` for the comms team: the
+mistakes on each page, and the phones, emails, address and service times that differ from the house
+style's facts. Say **update our facts** to go through those differences; nothing changes without a yes.
+A site that only works with JavaScript is read through Claude's browser when one is available.
+
 ### When a file arrives by email
 
 Use **check the Outlook review inbox** in the configured review folder, or supply its Microsoft Graph immutable message ID if you already have it.
@@ -63,7 +72,7 @@ look in Outlook rather than rerunning it. Scheduled Outlook intake can prepare d
 | `/church-copy-review:review` | Review one file, a selected folder, or the configured Outlook inbox |
 | `/church-copy-review:change-list` | Turn a finished review copy into a numbered change list for the designer |
 | `/church-copy-review:add-case` | Teach it: save an example it should or shouldn't flag, straight into the house style |
-| `/church-copy-review:house-style` | See the house style, decide the style choices waiting on the team, update the church's facts |
+| `/church-copy-review:house-style` | See the house style, decide the style choices waiting on the team, update the church's facts, check the church's website |
 | `/church-copy-review:weekly-summary` | The week's reviews, what reviewers corrected, and proposed rule changes |
 
 The engine runs on the reviewing computer. It reads Word (including headers, footers, text boxes and
@@ -114,6 +123,11 @@ the destination may log your IP and the URL path, plus a supported public YouTub
 send cookies or authentication, follow private addresses, send arbitrary query strings, or read page
 content. Reachability does not establish that a link is correct or safe. Use only material and links
 approved to share, particularly for items in an Outlook intake run. Test with synthetic documents first.
+
+The website check runs only when someone asks for it. It reads the church's own pages (the house style's
+website or listed references, and same-site pages they link to) with ordinary page requests, under the
+same rules: public addresses only, no cookies or sign-ins, no addresses with query strings. It never
+opens a link from a submitted piece. The report stays in the review folder.
 
 ---
 
