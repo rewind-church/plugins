@@ -156,3 +156,41 @@ def test_page_limit_and_nothing_to_read(folder, site, monkeypatch):
     assert len(site) == 2 and any("page_limit" in s["reason"] for s in out["not_checked"])
     (folder / "House Style" / "profile.yaml").write_text("name: Maple Grove Church\n", encoding="utf-8")
     assert core.website_check(str(folder))["status"] == "no_references"
+
+
+SPLIT = """<html><head><title>Maple Grove Church</title><title>Plan a Visit - Maple Grove Church</title></head><body>
+<svg><title>Search icon</title></svg>
+<h2>JOIN US ON CAMPUS!</h2><div><p>Sundays</p><p>9:00AM • 11:00AM</p></div>
+<p>LEARN about Maple Grove Kids. Come learn and grow with us. Parking is near the MGC lot.</p>
+<h2>ACTS 2:42-47</h2>
+<p>Somos una iglesia para todos los que buscan a Dios, con las puertas abiertas para TODOS.</p></body></html>"""
+
+ARCHIVE_PAGE = """<html><head><title>Sermons</title></head><body><p>Hope Week 3 was preached on November 1, 2026.</p>
+<p>Our series on Hope ended November 15, 2026 with a baptism.</p></body></html>"""
+
+
+def test_real_site_patterns(folder, monkeypatch):
+    """Patterns from a real church site: lines split across tags, capitals for emphasis, a Spanish section,
+    an archive of past dates, an icon's title."""
+    pages = {"https://maplegrovechurch.com/": SPLIT.encode(),
+             "https://maplegrovechurch.com/sermons/hope": ARCHIVE_PAGE.encode()}
+    split = website.read_html(SPLIT.encode())
+    assert split["title"] == "Plan a Visit - Maple Grove Church"
+
+    def fetch(url, deadline, limit=0):
+        if url not in pages:
+            return {"status": "broken", "http_status": 404, "reason": "not_found"}
+        return {"status": "ok", "final_url": url, "content_type": "text/html", "body": pages[url],
+                "charset": "utf-8", "truncated": False}
+
+    monkeypatch.setattr(public_links, "fetch", fetch)
+    core.house_style(str(folder), references=["https://maplegrovechurch.com/", "https://maplegrovechurch.com/sermons/hope"])
+    out = core.website_check(str(folder))
+    found = {(i["rule_id"], i["quote"]) for i in out["top_issues"]}
+    assert ("ACR-1", "MGC") in found, "a real acronym is still flagged"
+    assert not {q for r, q in found if r == "ACR-1"} - {"MGC"}, "LEARN and TODOS are emphasis, not acronyms"
+    assert not [q for r, q in found if r == "SPL-1"], "a Spanish line isn't spell-checked as English"
+    assert not [q for r, q in found if r == "SCR-5"], "ACTS in a capitals heading is the right book"
+    assert not [u for u in out["top_issues"] if u["rule_id"] == "DAT-3"], "an archive lists past dates on purpose"
+    facts = out["facts_check"]
+    assert facts["in_facts_not_on_site"]["service_times"] == [], "9:00am and 11:00am are on the page, a line apart"

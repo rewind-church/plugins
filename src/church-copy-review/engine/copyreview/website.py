@@ -40,6 +40,11 @@ BLOCK_TAGS = {"p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", 
               "section", "article", "header", "footer", "main", "aside", "blockquote", "figcaption", "dt", "dd",
               "address", "form", "label", "button", "summary", "details", "pre", "hr", "br"}
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+# Pages that list past dates on purpose (sermon archives, news): "this date has passed" is noise there.
+ARCHIVE = re.compile(r"/(?:archives?|sermons?|messages?|blog|news|podcasts?|past)(?:/|$)", re.I)
+# A block in Spanish (a bilingual page): the English spelling check doesn't apply.
+SPANISH = re.compile(r"\b(?:el|la|los|las|una?|que|para|con|por|todos|nuestra?s?|iglesia|dios|en)\b", re.I)
+CAPS_WORD = re.compile(r"[A-Z][A-Z'’]+s?")
 NEEDS_JS = re.compile(r"enable javascript|javascript (?:is )?(?:required|disabled)|requires javascript", re.I)
 
 
@@ -93,7 +98,7 @@ class _Page(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.blocks: list[tuple[str, str]] = []
         self.links: list[str] = []
-        self.title = ""
+        self.titles: list[str] = []
         self.scripts = 0
         self.noscript = ""
         self._hidden: list[str] = []
@@ -108,7 +113,9 @@ class _Page(HTMLParser):
         if tag == "a" and a.get("href"):
             self.links.append(a["href"])
         if tag == "title":
-            self._in_title = True
+            self._in_title = "svg" not in self._hidden  # an icon's <title> isn't the page's
+            if self._in_title:
+                self.titles.append("")
             return
         if tag in BLOCK_TAGS:
             self._flush()
@@ -135,7 +142,7 @@ class _Page(HTMLParser):
 
     def handle_data(self, data):
         if self._in_title:
-            self.title += data
+            self.titles[-1] += data
         elif "noscript" in self._hidden:
             self.noscript += data
         elif not self._hidden:
@@ -166,7 +173,9 @@ def read_html(body: bytes, charset: str = "utf-8") -> dict:
     words = sum(len(t.split()) for _, t in page.blocks)
     # An app-style page: almost no text without JavaScript, and scripts or a "turn on JavaScript" notice.
     needs_js = words < 20 and (page.scripts > 0 or NEEDS_JS.search(page.noscript + " " + " ".join(t for _, t in page.blocks)))
-    return {"title": " ".join(page.title.split()), "blocks": page.blocks, "links": page.links,
+    titles = [" ".join(t.split()) for t in page.titles if t.strip()]
+    # Some sites print a general <title> and then the page's own: the last one names the page.
+    return {"title": titles[-1] if titles else "", "blocks": page.blocks, "links": page.links,
             "needs_browser": bool(needs_js)}
 
 
@@ -267,9 +276,26 @@ def _page_text_blocks(text: str) -> list[tuple[str, str]]:
     return blocks
 
 
-def _keep(rule_id: str, rules: dict) -> bool:
+def _keep(f: dict, rules: dict, url: str, texts: dict) -> bool:
+    rule_id = f["rule_id"]
     r = rules.get(rule_id)
-    return bool(r) and r.get("state") != "off" and rule_id not in SKIP_RULES and not rule_id.startswith(SKIP_PREFIXES)
+    if not r or r.get("state") == "off" or rule_id in SKIP_RULES or rule_id.startswith(SKIP_PREFIXES):
+        return False
+    text = texts.get(f.get("segment_id"), "")
+    if rule_id == "DAT-3" and ARCHIVE.search(urlsplit(url).path):
+        return False
+    if rule_id in ("SPL-1", "ACR-1") and len(SPANISH.findall(text)) >= 3:
+        return False
+    if rule_id == "ACR-1" and f.get("quote"):
+        # Web pages set buttons and labels in capitals (LEARN MORE, KNOW GROW GO): a capitalized word next
+        # to another one is styling, not an acronym.
+        words = re.findall(r"[\w'\u2019&]+", text)
+        for i, w in enumerate(words):
+            if w == f["quote"]:
+                near = [words[j] for j in (i - 1, i + 1) if 0 <= j < len(words)]
+                if any(len(n) > 1 and CAPS_WORD.fullmatch(n) for n in near):
+                    return False
+    return True
 
 
 def _facts_check(all_blocks: list[str]) -> dict:
@@ -293,9 +319,12 @@ def _facts_check(all_blocks: list[str]) -> dict:
         return (c[0], c[1], _mer(mer, False)) if c else None
 
     site_times = {}
-    for block in all_blocks:
-        if re.search(r"\b(?:services?|worship|join us)\b", block, re.I) and \
-                re.search(r"\b(?:saturdays?|sundays?|weekends?)\b", block, re.I):
+    for i, block in enumerate(all_blocks):
+        # Pages often set the day, the times and "services" in separate lines: look a few lines around.
+        days = " ".join(all_blocks[max(0, i - 2):i + 1])
+        near = " ".join(all_blocks[max(0, i - 4):i + 3])
+        if re.search(r"\b(?:services?|worship|join us)\b", near, re.I) and \
+                re.search(r"\b(?:saturdays?|sundays?|weekends?)\b", days, re.I):
             for m in re.finditer(clock, block):
                 k = norm(m.group(1), m.group(2))
                 if k:
@@ -378,12 +407,17 @@ def run(store, page_texts: list[dict] | None = None, max_pages: int = MAX_PAGES)
         checked.append({"url": p["url"], "title": p.get("title") or "", "kind": p["kind"]})
         if not segs:
             continue
+        texts = {s["id"]: s["text"] for s in segs}
         for f in checks.run_auto(parsed):
-            if not _keep(f["rule_id"], rules):
+            if not _keep(f, rules, p["url"], texts):
                 continue
             issues.append({"url": p["url"], "page": label, "rule_id": f["rule_id"],
                            "title": rules[f["rule_id"]]["title"], "severity": rules[f["rule_id"]]["severity"],
                            "quote": f.get("quote") or "", "message": f.get("message") or "", "fix": f.get("fix")})
+    # A capitalized word the site also writes in lowercase (LEARN about, KNOW / know) is emphasis, not an acronym.
+    vocab = {w.lower() for b in all_blocks for w in re.findall(r"\b[a-z][a-z'\u2019]+\b", b)}
+    issues = [i for i in issues if not (i["rule_id"] == "ACR-1" and
+                                        re.sub(r"s$", "", i["quote"]).lower() in vocab)]
     order = {"blocker": 0, "major": 1, "minor": 2}
     issues.sort(key=lambda i: order.get(i["severity"], 3))
     facts = _facts_check(all_blocks) if all_blocks else None
@@ -425,7 +459,7 @@ def write_report(store, refs, checked, skipped, needs_browser, issues, facts) ->
             f"<h2>Facts to confirm</h2><p class=note>Compared with the House Style's facts.yaml. Say "
             f"“update our facts” to go through them; nothing changes until someone says yes.</p>"
             f"<div class=grid><div class=card><h3>On the site, not in the facts</h3><ul>"
-            f"{items(['Phone ' + v for v in a['phones']] + ['Email ' + v for v in a['emails']] + ['Service time ' + v for v in a['service_times']] + ['Service time ' + v for v in a['service_times_seen']])}"
+            f"{items(['Phone ' + v for v in a['phones']] + ['Email ' + v for v in a['emails']] + ['Possible service time ' + v + ' (near a weekend day)' for v in a['service_times'] + a['service_times_seen']])}"
             f"</ul></div><div class=card><h3>In the facts, not found on these pages</h3><ul>"
             f"{items(['Phone ' + v for v in b['phones']] + ['Email ' + v for v in b['emails']] + ['Service time ' + v for v in b['service_times']] + (['Address ' + b['address']] if b['address'] else []))}"
             f"</ul></div></div>")
