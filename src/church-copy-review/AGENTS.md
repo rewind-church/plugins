@@ -123,8 +123,8 @@ uv run --with-requirements engine/server.py python tests/network/outlook_transpo
 # real first install from an empty folder (downloads uv, Vale, Python, packages)
 RP_FIRST_RUN=1 uv run --with-requirements engine/server.py --with pytest --with segno --with vale==3.29.0.0 pytest tests/test_launcher.py
 
-# rebuild the sample pieces the engine ships (needs DejaVu, which matplotlib bundles)
-uv run --with-requirements engine/server.py --with matplotlib python tests/fixtures/build_fixtures.py
+# rebuild the sample pieces the engine ships (with the DejaVu that matplotlib 3.11.2 bundles; byte-identical)
+uv run --with-requirements engine/server.py --with matplotlib==3.11.2 python tests/fixtures/build_fixtures.py
 
 # rebuild the plugin at the repository root (the launcher tests use it), or check it matches this source
 uv run tools/build.py

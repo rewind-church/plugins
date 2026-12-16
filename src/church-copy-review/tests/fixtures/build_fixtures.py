@@ -81,19 +81,23 @@ FONT_PAIRS = [
 ROUND_TRIP = "1:1-2 a—b “Q” it’s εὐαγγέλιον 6:30PM- 8:30PM"
 
 
-def _dejavu() -> tuple[str, str] | None:
-    """DejaVu from the system, else the copy matplotlib bundles (`uv run --with matplotlib`)."""
-    linux = FONT_PAIRS[0]
-    if all(Path(f).is_file() for f in linux):
-        return linux
+MATPLOTLIB = "3.11.2"  # its bundled DejaVu builds the shipped samples, so every machine embeds the same font
+
+
+def _dejavu(bundled_only: bool = False) -> tuple[str, str] | None:
+    """DejaVu as matplotlib bundles it (`uv run --with matplotlib==3.11.2`), else the system copy."""
     try:
         import matplotlib
 
-        ttf = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
-        pair = (str(ttf / "DejaVuSans.ttf"), str(ttf / "DejaVuSans-Bold.ttf"))
-        return pair if all(Path(f).is_file() for f in pair) else None
+        if matplotlib.__version__ == MATPLOTLIB or not bundled_only:
+            ttf = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+            pair = (str(ttf / "DejaVuSans.ttf"), str(ttf / "DejaVuSans-Bold.ttf"))
+            if all(Path(f).is_file() for f in pair):
+                return pair
     except ImportError:
-        return None
+        pass
+    linux = FONT_PAIRS[0]
+    return linux if not bundled_only and all(Path(f).is_file() for f in linux) else None
 
 
 def _reads_back(font: str) -> bool:
@@ -107,7 +111,7 @@ def _reads_back(font: str) -> bool:
 
 def _unicode_fonts(dejavu_only: bool = False) -> tuple[str | None, str | None]:
     """The first installed font pair that keeps curly quotes, dashes and Greek; else (None, None) for base-14."""
-    pairs = [p for p in [_dejavu()] if p] + ([] if dejavu_only else FONT_PAIRS[1:])
+    pairs = [p for p in [_dejavu(bundled_only=dejavu_only)] if p] + ([] if dejavu_only else FONT_PAIRS[1:])
     for regular, bold in pairs:
         if Path(regular).is_file() and Path(bold).is_file() and _reads_back(regular) and _reads_back(bold):
             return regular, bold
@@ -130,7 +134,9 @@ def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None, 
         else:  # base-14 fallback: curly quotes and Greek won't survive
             name, file = ("hebo" if heading else "helv"), None
         rect = pymupdf.Rect(60, y, 552, y + 400)
-        rc = page.insert_textbox(rect, text, fontsize=size, fontname=name, fontfile=file)
+        on_band = band and page.number == 0 and y + size <= 260  # white type on the band, as a real flyer sets it
+        rc = page.insert_textbox(rect, text, fontsize=size, fontname=name, fontfile=file,
+                                 color=(1, 1, 1) if on_band else None)
         used = 400 - rc if rc >= 0 else 400
         y += used + 18
         if y > 720:
@@ -138,6 +144,19 @@ def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None, 
             y = 60
     doc.subset_fonts()
     doc.save(str(path), garbage=4, deflate=True, use_objstms=1, no_new_id=True)
+
+
+def _stable_zip(path: Path):
+    """Pin every entry's timestamp so rebuilding a .docx gives the same bytes (the shipped copy doesn't churn)."""
+    import zipfile
+
+    with zipfile.ZipFile(path) as z:
+        entries = [(i, z.read(i)) for i in z.infolist()]
+    with zipfile.ZipFile(path, "w") as z:
+        for info, data in entries:
+            fixed = zipfile.ZipInfo(info.filename, date_time=(2026, 1, 1, 0, 0, 0))
+            fixed.compress_type, fixed.external_attr = zipfile.ZIP_DEFLATED, info.external_attr
+            z.writestr(fixed, data)
 
 
 def build(out: Path = HERE, shipped: bool = False) -> dict[str, Path]:
@@ -148,7 +167,7 @@ def build(out: Path = HERE, shipped: bool = False) -> dict[str, Path]:
     if shipped:
         fonts = _unicode_fonts(dejavu_only=True)
         if not fonts[0]:
-            raise SystemExit("The shipped samples need DejaVu: run with `uv run --with matplotlib` or install it.")
+            raise SystemExit(f"The shipped samples need matplotlib {MATPLOTLIB}'s DejaVu: uv run --with matplotlib=={MATPLOTLIB}")
 
     out.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -157,6 +176,7 @@ def build(out: Path = HERE, shipped: bool = False) -> dict[str, Path]:
         d.add_paragraph(p)
     files["letter"] = out / "Rekindle invitation letter.docx"
     d.save(str(files["letter"]))
+    _stable_zip(files["letter"])
     files["flyer"] = out / "Rekindle flyer.pdf"
     _pdf(files["flyer"], REKINDLE_FLYER, band=(0.17, 0.25, 0.45), fonts=fonts)
     files["booklet"] = out / "Booklet page 7.pdf"
@@ -170,6 +190,6 @@ SHIPPED = HERE.parents[1] / "engine" / "data" / "samples"
 
 if __name__ == "__main__":
     # Rebuild the samples the engine ships (setup's sample reviews):
-    #   uv run --with-requirements engine/server.py --with matplotlib python tests/fixtures/build_fixtures.py
+    #   uv run --with-requirements engine/server.py --with matplotlib==3.11.2 python tests/fixtures/build_fixtures.py
     for k, v in build(SHIPPED, shipped=True).items():
         print(k, v)

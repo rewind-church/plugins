@@ -45,6 +45,41 @@ def test_shipped_samples_match_the_fixtures_and_embed_a_free_font():
         assert all(f[1] == "ttf" for p in doc for f in p.get_fonts()), name
 
 
+def _luminance(rgb) -> float:
+    lin = [c / 255 / 12.92 if c / 255 <= 0.03928 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def test_every_line_in_the_shipped_samples_is_readable():
+    """Each sample line contrasts with what's behind it (WCAG 4.5:1): no black type on the flyer's navy band,
+    no white type off it. The samples carry mistakes on purpose, but not unreadable ones."""
+    from collections import Counter
+
+    import pymupdf
+
+    for name in ["Rekindle flyer.pdf", "Booklet page 7.pdf", "Harbor card back.pdf"]:
+        for page in pymupdf.open(SHIPPED / name):
+            pix = page.get_pixmap(alpha=False)
+            for block in page.get_text("dict")["blocks"]:
+                for line in block.get("lines", []):
+                    x0, y0, x1, y1 = (int(v) for v in line["bbox"])
+                    background = Counter(pix.pixel(x, y) for x in range(x0, x1) for y in range(y0, y1)).most_common(1)[0][0]
+                    c = line["spans"][0]["color"]
+                    ink = (c >> 16 & 255, c >> 8 & 255, c & 255)
+                    hi, lo = sorted([_luminance(ink), _luminance(background)], reverse=True)
+                    text = "".join(s["text"] for s in line["spans"])
+                    assert (hi + 0.05) / (lo + 0.05) >= 4.5, (name, text)
+
+
+def test_rebuilding_the_samples_gives_the_shipped_files(tmp_path):
+    """The samples are built, not hand-edited: a rebuild reproduces them byte for byte."""
+    if not build_fixtures._dejavu(bundled_only=True):
+        pytest.skip(f"needs matplotlib {build_fixtures.MATPLOTLIB} (CI installs it)")
+    built = build_fixtures.build(tmp_path, shipped=True)
+    for path in built.values():
+        assert path.read_bytes() == (SHIPPED / path.name).read_bytes(), path.name
+
+
 def _church(tmp_path) -> Path:
     ws = tmp_path / "Comms Review"
     ws.mkdir()
