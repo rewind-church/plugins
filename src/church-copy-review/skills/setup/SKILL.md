@@ -5,7 +5,7 @@ description: >
   review tool", "get started with copy review", "check the review setup", "is the review engine working", or
   runs /setup, asks to check the Outlook review connection, and whenever the copy-review-engine tools are missing or return engine_unavailable.
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
 ---
 
 # Set up copy review
@@ -25,7 +25,7 @@ Use the task list: Engine, Review folder, House style, Sample reviews, Intake, a
 ## 1. Engine
 
 Call `setup_check` with no workspace. It warms the engine up, which the first time includes a one-time
-download of its free tools (about two minutes, needs the internet), then reviews a sample document.
+download of its free tools (about two minutes, needs the internet), then reviews a built-in test document.
 
 - **No copy-review-engine tools at all:** say "The review engine didn't load." Ask them to quit Claude
   completely, reopen Cowork in Claude Desktop, and try again. If it is still missing, report that
@@ -72,20 +72,25 @@ team can edit it any time.
 
 ## 4. Sample reviews
 
-Before anything real, show them the reviewer at work on practice pieces. Do this as part of setup unless
-they say to skip it.
+Before anything real, show them the reviewer at work on practice pieces. Do this on a first setup unless
+they say to skip it. When they only asked to check the setup ("check the review setup", "is the review
+engine working"), skip it unless they ask for the samples: it would bring back a `Sample reviews` folder
+they deleted and review it all again.
 
 - Call `sample_reviews` with the review folder. It puts four made-up pieces (from "Maple Grove Church",
   with real-world mistakes left in on purpose) in a `Sample reviews` folder and returns that folder as
-  `workspace`.
+  `workspace`. If it returns an error, say what it says in plain words, mark this step ❌ and go on to
+  Intake.
 - Review each file in `to_review` with the review skill's "Review one file" steps, in `mode: "direct"`,
-  passing the returned `workspace`, never the review folder itself, so samples stay out of the church's
-  records. Do the judgment work exactly as for a real piece.
-- If `to_review` is empty and `review_copies` lists copies, they were reviewed before; point to them.
-- Report one line per piece: its name and its worst scorecard rating. Then say which to open first: the
-  one with the most "Needs work" ratings, then the most notes. Say once that samples use the starter house
-  style, not theirs, that they can try "make the change list" on one, and that they can delete the
-  `Sample reviews` folder any time.
+  passing the returned `workspace`. Do the judgment work exactly as for a real piece. Pieces listed in
+  `review_copies` were reviewed before; don't review them again.
+- If a piece doesn't end with a review copy (an error, or a step that needs a person), name it and say why
+  in plain words, and go on to the next.
+- Report one line per piece: its name and its worst scorecard rating (use the rubric ratings you gave in
+  `review_finish`). Then say which copy to open first: the one with the most "Needs work" ratings, then the
+  most notes (`counts.submitter` from `review_finish`). Say once that the copies are in the Review folder
+  inside `Sample reviews`, that samples are checked against the starter house style, not theirs, that they
+  can try "make the change list" on one, and that they can delete the `Sample reviews` folder any time.
 
 ## 5. Intake
 
@@ -104,11 +109,13 @@ Don't ask for tokens, connect accounts, or change schedule settings in chat.
 A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to do next.
 
 - Engine (version)
-- Review folder (its name; shared, or ✅ "this computer only" with the one-line OneDrive tip: it works, so it isn't ❌)
+- Review folder (its name, and "shared" or "this computer only"; this computer only is still ✅, with the
+  one-line OneDrive tip)
 - House style (the church's name; its own or the starter)
-- Sample reviews (how many reviewed, and which review copy to open first)
+- Sample reviews (✅ when every piece has a review copy: how many, and which to open first; ❌ with
+  "N of 4 reviewed" and why when one didn't finish; "skipped" when you skipped it)
 - Intake (direct, folder-only, or verified Outlook)
-- Test (from `setup_check`: caught the sample's mistakes and wrote a review copy)
+- Test (from `setup_check`: caught the test document's mistakes and wrote a review copy)
 
 Then how it works from here, in three lines:
 

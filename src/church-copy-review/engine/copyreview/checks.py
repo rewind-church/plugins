@@ -450,6 +450,7 @@ def verify_publication_links(parsed) -> tuple[dict, list[dict]]:
                                "Check that they are meant to be different."))
     all_records = link_records + qr_records
     unscanned_pdf_pages = (max(0, parsed.get("page_count", 0) - parse.MAX_QR_PAGES)
+                           + len(parsed.get("qr_pages_not_scanned") or [])
                            if parsed.get("format") == "pdf" else 0)
     unresolved = (overflow or unscanned_pdf_pages
                   or any(x["status"] not in {"reachable", "broken"} for x in all_records))

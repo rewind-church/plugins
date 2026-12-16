@@ -29,7 +29,8 @@ repository: they live in the church's review folder, and any church-specific tes
   from Outlook; `outlook_delivery` confirms the exact draft reached Sent Items. Scheduled runs only draft.
 - **Church-agnostic:** nothing about any one church in the engine, launcher, skills or starter house
   style, and nothing about a real church anywhere in this repository, tests included. Test data uses a
-  made-up church (Maple Grove Church, maplegrovechurch.com).
+  made-up church (Maple Grove Church, maplegrovechurch.com). The samples that ship to churches use the reserved
+  maplegrovechurch.example, which can never belong to a real church.
 - Build working code; don't add ceremony, review boards or process documents.
 - Keep the owner's language plain and short in anything user-facing (skills' reports, emails, README).
 
@@ -66,7 +67,7 @@ engine/copyreview/
   tuning.py                rule suggestions, the team's rule decisions (rules.yaml edits), facts, weekly report
   setup.py                 setup_check health check
 engine/data/               engine reference data that isn't a style choice (Bible book names)
-                           and samples/, the made-up pieces setup reviews (built by tests/fixtures)
+                           and samples/, the made-up pieces setup reviews (built by tests/fixtures/build_fixtures.py)
 launcher/launch.js         Node launcher Claude Desktop runs (built-in Node). Downloads pinned uv and Vale
                            (SHA-256 in pins.json), starts the engine with uv, answers the MCP handshake from
                            tools.json while the engine warms up, then relays stdio.
@@ -154,10 +155,13 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
   mode needs a verified sender and submission key and is used only by `outlook_review` for a bound Outlook
   item. `record_email_sent` is a compatibility stub that never records anything as sent.
 - **Samples keep their own records.** `sample_reviews` puts the shipped samples in `<review folder>/Sample
-  reviews`, its own workspace (starter house style, own log and stats). `prepare`, `finish` and
-  `change_list` route anything under that folder there whatever workspace they're passed, and linked
-  sample folders are refused, so a sample can't reach the church's log, rule stats or weekly summary.
-  The shipped samples quote Scripture only from public-domain translations.
+  reviews`, its own workspace (starter house style, own log and stats). `prepare` and
+  `change_list` route a file under that folder there whether they're passed the review folder or the
+  sample folder; `finish` finds a sample by its doc_id (prepared or already finished), checking the
+  review folder's own records first. A link at `Sample reviews`, its `Submissions`, `Review` or
+  `Review/.copy-review` is refused at every one of these entry points, so a sample can't reach the
+  church's log, rule stats or weekly summary. The shipped samples quote Scripture only from public-domain
+  translations, and are built byte-for-byte reproducibly (CI rebuilds and compares them).
 - **The file reviewed is the file annotated.** `doc_id` is the file's SHA-256 fingerprint; finish refuses if
   the file changed after prepare (OneDrive sync) and annotates a snapshot of the prepared bytes.
 - **Links are checked once, by the engine.** `verify_publication_links` sends bounded HEAD requests through

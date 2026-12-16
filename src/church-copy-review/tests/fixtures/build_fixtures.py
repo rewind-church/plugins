@@ -1,5 +1,6 @@
-"""Sample submissions for end-to-end tests, as DOCX and PDF files. The church and its ministries are made up;
-the mistakes are the kind real print pieces carry, left in on purpose.
+"""The made-up sample pieces, as DOCX and PDF. Tests build them into a temp folder; running this file rebuilds
+the copies the engine ships for setup's sample reviews (engine/data/samples). The church and its ministries are
+made up; the mistakes are the kind real print pieces carry, left in on purpose.
 """
 from __future__ import annotations
 
@@ -40,7 +41,7 @@ REKINDLE_FLYER = [
     ("Informational Meeting", True),
     ("Monday, July 6 at 6:30 pm", False),
     ("Maple Grove Church 12345 S. Main Street, Springfield, IL 62701 Building C ~ Room K-1", False),
-    ("Questions...email Care@maplegrovechurch.com", False),
+    ("Questions...email Care@maplegrovechurch.example", False),
 ]
 
 BOOKLET_P7 = [
@@ -71,12 +72,13 @@ BOOKLET_P7 = [
 
 # Embedded fonts for the sample PDFs, as (regular, bold). A font is used only if text written with it reads
 # back unchanged: Arial, for one, reads hyphens back as soft hyphens, which hides the samples' dash mistakes.
-# The samples that ship with the engine use DejaVu (free to redistribute); the others are for local test runs.
+# The shipped samples use the DejaVu bundled with matplotlib 3.11.2 (see _dejavu), free to redistribute; these
+# system fonts are fallbacks for local test runs.
 FONT_PAIRS = [
     ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf",) * 2,  # macOS
-    ("/Library/Fonts/Arial Unicode.ttf",) * 2,  # macOS, or Windows with Office
-    ("C:/Windows/Fonts/ARIALUNI.TTF",) * 2,
+    ("/Library/Fonts/Arial Unicode.ttf",) * 2,  # macOS with Microsoft Office
+    ("C:/Windows/Fonts/ARIALUNI.TTF",) * 2,  # Windows with Microsoft Office
 ]
 ROUND_TRIP = "1:1-2 a—b “Q” it’s εὐαγγέλιον 6:30PM- 8:30PM"
 
@@ -85,7 +87,8 @@ MATPLOTLIB = "3.11.2"  # its bundled DejaVu builds the shipped samples, so every
 
 
 def _dejavu(bundled_only: bool = False) -> tuple[str, str] | None:
-    """DejaVu as matplotlib bundles it (`uv run --with matplotlib==3.11.2`), else the system copy."""
+    """matplotlib's bundled DejaVu (exactly MATPLOTLIB when bundled_only, any version otherwise); else, unless
+    bundled_only, the Linux system DejaVu; else None."""
     try:
         import matplotlib
 
@@ -160,14 +163,16 @@ def _stable_zip(path: Path):
 
 
 def build(out: Path = HERE, shipped: bool = False) -> dict[str, Path]:
-    """Write the four samples to out. shipped=True requires DejaVu (the engine bundles these files)."""
+    """Write the four samples to out. shipped=True requires matplotlib MATPLOTLIB's bundled DejaVu, so every
+    machine writes the same bytes as the copies the engine ships."""
     import docx
 
     fonts = None
     if shipped:
         fonts = _unicode_fonts(dejavu_only=True)
         if not fonts[0]:
-            raise SystemExit(f"The shipped samples need matplotlib {MATPLOTLIB}'s DejaVu: uv run --with matplotlib=={MATPLOTLIB}")
+            raise SystemExit("The shipped samples need matplotlib's DejaVu: uv run --with-requirements engine/server.py "
+                             f"--with matplotlib=={MATPLOTLIB} python tests/fixtures/build_fixtures.py")
 
     out.mkdir(parents=True, exist_ok=True)
     files = {}

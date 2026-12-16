@@ -582,13 +582,12 @@ def parse_pdf(path: Path, page_transcriptions: dict | None = None) -> dict:
     out = _empty("pdf", page_count=len(doc), segments=segments, links=raw_links, fonts=list(fonts.values()),
                  needs_transcription=needs, hyphen_breaks=hyphen_breaks)
     out["print"], out["images"] = pdf_print_info(doc)
-    out["qr_codes"] = pdf_qr_codes(doc)
+    out["qr_codes"], out["qr_pages_not_scanned"] = pdf_qr_codes(doc)
     return out
 
 
 def pdf_print_info(doc, max_pages: int = MAX_QR_PAGES) -> tuple[dict, list]:
     """What a print shop checks: image resolution and colour, bleed, and embedded fonts."""
-    import pymupdf
 
     images, pages, not_embedded = [], [], []
     for pno in range(min(len(doc), max_pages)):
@@ -605,18 +604,20 @@ def pdf_print_info(doc, max_pages: int = MAX_QR_PAGES) -> tuple[dict, list]:
         media, trim = page.mediabox, page.trimbox
         has_bleed = trim.width < media.width - 1 or trim.height < media.height - 1
         # Does the artwork run to the edge of the page? Sample the outermost pixels at low resolution.
-        edge = 0.0
+        # None means it couldn't be checked, which the print check reports rather than passing.
+        edge = None
         try:
             pix = page.get_pixmap(matrix=_zoom(render_dpi(page, 20)), alpha=False)
             w, h, n, s = pix.width, pix.height, pix.n, pix.samples
-            inked = lambda x, y: min(s[(y * w + x) * n:(y * w + x) * n + 3]) < 235
-            sides = [[inked(x, 0) for x in range(w)], [inked(x, h - 1) for x in range(w)],
-                     [inked(0, y) for y in range(h)], [inked(w - 1, y) for y in range(h)]]
-            edge = max(sum(side) / len(side) for side in sides)  # the most-covered edge
-        except Exception:  # noqa: BLE001
+            if w and h:
+                inked = lambda x, y: min(s[(y * w + x) * n:(y * w + x) * n + 3]) < 235
+                sides = [[inked(x, 0) for x in range(w)], [inked(x, h - 1) for x in range(w)],
+                         [inked(0, y) for y in range(h)], [inked(w - 1, y) for y in range(h)]]
+                edge = round(max(sum(side) / len(side) for side in sides), 2)  # the most-covered edge
+        except Exception:  # noqa: BLE001 - reported as "couldn't check" below
             pass
         pages.append({"page": pno + 1, "size_in": [round(media.width / 72, 2), round(media.height / 72, 2)],
-                      "has_bleed": has_bleed, "edge_coverage": round(edge, 2)})
+                      "has_bleed": has_bleed, "edge_coverage": edge})
         for f in doc.get_page_fonts(pno):
             name = re.sub(r"^[A-Z]{6}\+", "", f[3] or "")
             if f[1] == "n/a" and f[2] != "Type3" and name and name not in not_embedded:
@@ -624,25 +625,31 @@ def pdf_print_info(doc, max_pages: int = MAX_QR_PAGES) -> tuple[dict, list]:
     return {"pages": pages, "fonts_not_embedded": not_embedded}, images
 
 
-def pdf_qr_codes(doc, max_pages: int = MAX_QR_PAGES) -> list[dict]:
-    """QR codes on the first pages, read from a rendering so drawn (vector) codes count too."""
+def pdf_qr_codes(doc, max_pages: int = MAX_QR_PAGES) -> tuple[list[dict], list[int]]:
+    """QR codes on the first pages, read from a rendering so drawn (vector) codes count too, and the pages
+    among them that couldn't be scanned properly (a failed render, or a page so large it rendered below
+    QR_DPI), so the link check asks for a look instead of reporting "no QR code"."""
+    pages = range(min(len(doc), max_pages))
     try:
-        import pymupdf
         import zxingcpp  # noqa: F401
         from PIL import Image
-    except ImportError:  # pragma: no cover
-        return []
-    out = []
-    for pno in range(min(len(doc), max_pages)):
+    except ImportError:  # pragma: no cover - the engine's lock file includes both
+        return [], [p + 1 for p in pages]
+    out, unscanned = [], []
+    for pno in pages:
         try:
             page = doc[pno]
-            pix = page.get_pixmap(matrix=_zoom(render_dpi(page, QR_DPI)), alpha=False)
+            dpi = render_dpi(page, QR_DPI)
+            pix = page.get_pixmap(matrix=_zoom(dpi), alpha=False)
             img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - recorded as not scanned
+            unscanned.append(pno + 1)
             continue
+        if dpi < QR_DPI:
+            unscanned.append(pno + 1)  # scanned, but small codes may not read at this resolution
         for text in decode_qr(img):
             out.append({"text": text, "page": pno + 1})
-    return out
+    return out, unscanned
 
 
 # ---------------------------------------------------------------- images

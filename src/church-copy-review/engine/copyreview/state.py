@@ -75,14 +75,32 @@ class Store:
             d.mkdir(parents=True, exist_ok=True)
         self.log_path = self.dir / "log.json"
         self.stats_path = self.dir / "stats.json"
-        tag = hashlib.sha1(str(workspace).encode()).hexdigest()[:12]
-        self.work = local_data_dir() / "work" / tag
+        self.work = Store.work_dir(workspace)
         self.pages = self.work / "pages"
         for d in (self.work / "docs", self.pages):
             d.mkdir(parents=True, exist_ok=True)
         # Earlier versions kept full text and page images in the shared folder; remove them.
         for old in ("docs", "pages"):
             shutil.rmtree(self.dir / old, ignore_errors=True)
+
+    @staticmethod
+    def work_dir(workspace: Path) -> Path:
+        """This review folder's local working folder (prepared documents, page images), outside OneDrive."""
+        return local_data_dir() / "work" / hashlib.sha1(str(workspace.resolve()).encode()).hexdigest()[:12]
+
+    @staticmethod
+    def holds_doc(workspace: Path, doc_id: str) -> bool:
+        """Whether this review folder prepared doc_id or already finished it, read without creating any folders."""
+        import json
+
+        if (Store.work_dir(workspace) / "docs" / f"{doc_id}.json").exists():
+            return True
+        try:
+            log = json.loads((workspace / "Review" / ".copy-review" / "log.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return any(f"|{doc_id}|" in r.get("call_id", "") for sub in log.get("submissions", {}).values()
+                   for r in sub.get("rounds", []))
 
     # -- one writer at a time (a scheduled run and a person can overlap)
     @contextlib.contextmanager

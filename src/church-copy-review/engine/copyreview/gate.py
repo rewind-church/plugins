@@ -202,7 +202,7 @@ def fix_line(f: dict, for_sender: bool = False) -> str:
             fix = None
     if fix:
         last = fix.rstrip().rstrip("”’\"')]").rstrip()[-1:]  # look past closing quotes and brackets
-        end = "" if not where and last and last in ".!?…" else "."  # no “...anything.”.
+        end = "" if not where and last and last in ".!?…" else "."  # the fix already ends a sentence: no second full stop
         return f"Change “{f['quote']}” to “{fix}”{where}{end}"
     return f"“{f['quote']}”{where}: {message}"
 

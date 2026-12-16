@@ -131,7 +131,7 @@ def prepare(file_path: str, workspace: str = "", transcription: str = "", page_t
     path = Path(file_path).expanduser().resolve()
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
-    store = Store(_route(resolve_workspace(workspace, str(path)), path))
+    store = Store(_route(_workspace(workspace, str(path)), path, file_path))
     doc_id = store.file_fingerprint(path)
     diffs = _transcription_check(transcription, transcription_2, page_transcriptions, page_transcriptions_2)
     if diffs:
@@ -220,7 +220,7 @@ def finish(doc_id: str, workspace: str = "", model_findings: list | None = None,
     """Finish one review. Safe to call twice: the same call returns the first result and writes nothing new."""
     if not re.fullmatch(r"(?:[0-9a-f]{12}|[0-9a-f]{64})", doc_id):
         raise ValueError("Use the document ID returned by review_prepare.")
-    store = _store_for_doc(resolve_workspace(workspace), doc_id)
+    store = _store_for_doc(_workspace(workspace), doc_id)
     if mode not in {"direct", "submission"}:
         raise ValueError("Unsupported review mode. Choose direct or submission.")
     if mode == "submission" and (not sender or not submission_key):
@@ -383,7 +383,7 @@ def record_email_sent(email_id: str, workspace: str = "") -> dict:
 
 def change_list(review_copy_path: str, workspace: str = "", reply_verdicts: dict | None = None) -> dict:
     path = Path(review_copy_path).expanduser().resolve()
-    store = Store(_route(resolve_workspace(workspace, str(path)), path))
+    store = Store(_route(_workspace(workspace, str(path)), path, review_copy_path))
     with store.lock():
         return _change_list(store, path, reply_verdicts)
 
@@ -625,60 +625,95 @@ def _is_link(p: Path) -> bool:
     return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
 
 
-def _sample_store(ws: Path) -> "Store | None":
-    """The Sample reviews workspace inside this review folder, when there is a real one."""
-    sandbox = ws / SAMPLE_FOLDER
-    return Store(sandbox) if sandbox.is_dir() and not _is_link(sandbox) else None
+def _check_sandbox(sandbox: Path):
+    """Refuse a Sample reviews folder with a link anywhere in it: a link could put sample rounds in the
+    church's own log, rule stats or weekly summary."""
+    for p in (sandbox, sandbox / "Submissions", sandbox / "Review", sandbox / "Review" / ".copy-review"):
+        if _is_link(p):
+            where = SAMPLE_FOLDER if p == sandbox else f"{SAMPLE_FOLDER} > {p.relative_to(sandbox).as_posix()}"
+            raise ValueError(f"The {where} folder is a shortcut to another folder, so sample reviews could mix "
+                             f"with your church's records. Delete the {SAMPLE_FOLDER} folder and run setup again.")
 
 
-def _route(ws: Path, path: Path) -> Path:
-    """A file under <review folder>/Sample reviews keeps its own records, whatever workspace the caller passed."""
+def _workspace(workspace: str, file_path: str = "") -> Path:
+    """resolve_workspace, after refusing a Sample reviews folder passed by a path that a link redirects."""
+    given = Path(workspace).expanduser() if workspace else None
+    if given is not None and given.name == SAMPLE_FOLDER:
+        _check_sandbox(given)
+    return resolve_workspace(workspace, file_path) if file_path else resolve_workspace(workspace)
+
+
+def _route(ws: Path, path: Path, given: str = "") -> Path:
+    """The workspace whose records a file belongs to: a file in <review folder>/Sample reviews keeps the
+    sample records, whether the caller passed the review folder or the Sample reviews folder. The file path
+    as given counts as well as the resolved one, so a link inside Sample reviews can't redirect a sample."""
+    import os
+
+    if ws.name == SAMPLE_FOLDER:
+        _check_sandbox(ws)
+        return ws
     sandbox = ws / SAMPLE_FOLDER
-    if sandbox.is_dir() and not _is_link(sandbox) and path.resolve().is_relative_to(sandbox.resolve()):
+    named = given and any(a.name == SAMPLE_FOLDER and a.parent.resolve() == ws
+                          for a in Path(os.path.abspath(os.path.expanduser(given))).parents)
+    if named or (sandbox.is_dir() and path.resolve().is_relative_to(sandbox.resolve())):  # resolve() follows links
+        _check_sandbox(sandbox)
         return sandbox
     return ws
 
 
 def _store_for_doc(ws: Path, doc_id: str) -> "Store":
-    """The store holding a prepared document: the review folder's, or its Sample reviews' when it's a sample."""
-    sample = _sample_store(ws) if not ws.name == SAMPLE_FOLDER else None
-    if sample and (sample.work / "docs" / f"{doc_id}.json").exists():
-        return sample
+    """The store that prepared (or already finished) doc_id: the review folder's own first, else its
+    Sample reviews'. A repeated finish for a sample therefore still finds the first result."""
+    if ws.name == SAMPLE_FOLDER:
+        _check_sandbox(ws)
+    else:
+        sandbox = ws / SAMPLE_FOLDER
+        if (sandbox.is_dir() or _is_link(sandbox)) and not Store.holds_doc(ws, doc_id):
+            _check_sandbox(sandbox)
+            if Store.holds_doc(sandbox, doc_id):
+                return Store(sandbox)
     return Store(ws)  # constructed last, so its house style is the active one
 
 
 def sample_reviews(workspace: str) -> dict:
     """Put the sample pieces in <review folder>/Sample reviews/Submissions to review like real ones. That folder
     is its own workspace with its own records, so sample reviews never reach the church's log, rule stats or
-    weekly summary, and they use the starter house style (the samples are from a made-up church)."""
+    weekly summary, and they use the starter house style (the samples are from a made-up church). Copies any
+    sample that isn't there yet; refuses a missing review folder and a Sample reviews folder with a link in it."""
+    import os
     import shutil
 
     if not workspace:
         raise ValueError("Choose the review folder first.")
     ws = resolve_workspace(workspace)
+    if ws.name == SAMPLE_FOLDER:  # passed the sample folder itself: use the review folder it sits in
+        ws = ws.parent
     if not ws.is_dir():
         raise ValueError(f"The review folder {ws} doesn't exist yet. Run setup first.")
+    samples = sorted(p for p in SAMPLES.glob("*") if p.is_file() and not p.name.startswith("."))
+    if not samples:
+        raise ValueError("The sample pieces are missing from this install. Reinstall Church Copy Review.")
     sandbox = ws / SAMPLE_FOLDER
-    for p in (sandbox, sandbox / "Submissions", sandbox / "Review"):
-        if _is_link(p):  # a link could point samples at the church's own folders
-            raise ValueError(f"{p.relative_to(ws)} must be a real folder, not a link.")
+    _check_sandbox(sandbox)
     store = Store(sandbox)
     store.submissions.mkdir(parents=True, exist_ok=True)
     added = []
-    for src in sorted(p for p in SAMPLES.iterdir() if p.is_file() and not p.name.startswith(".")):
+    for src in samples:
         dst = store.submissions / f"SAMPLE - {src.name}"
         if not (dst.exists() or _is_link(dst)):
-            shutil.copyfile(src, dst)
+            part = dst.with_name(f".{dst.name}.part")  # copy, then rename: never a half-written sample
+            shutil.copyfile(src, part)
+            os.replace(part, dst)
             added.append(dst.name)
-    pending_files = [p["file_path"] for p in store.pending()]
     return {
         "workspace": str(sandbox),
         "added": added,
-        "to_review": pending_files,
+        "to_review": [p["file_path"] for p in store.pending()],
         "review_copies": sorted(str(p) for p in store.review.glob("* - review.*")),
-        "house_style": "starter",
-        "note": "Made-up pieces from Maple Grove Church with real-world mistakes left in. Reviews here use the "
-                "starter house style and stay out of the church's own log and rule stats. Delete the "
+        "house_style": "this folder's own" if (sandbox / "House Style").is_dir() else "starter",
+        "note": "Made-up pieces from Maple Grove Church with real-world mistakes left in. They're checked "
+                "against the starter house style, not yours, and stay out of your church's review log and the "
+                f"counts that tune its rules. The review copies go in {SAMPLE_FOLDER} > Review. Delete the "
                 f"{SAMPLE_FOLDER} folder any time.",
     }
 
