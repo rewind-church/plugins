@@ -5,7 +5,7 @@ description: >
   review tool", "get started with copy review", "check the review setup", "is the review engine working", or
   runs /setup, asks to check the Outlook review connection, and whenever the copy-review-engine tools are missing or return engine_unavailable.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Set up copy review
@@ -20,7 +20,7 @@ without opening or reading the inbox. Never request or print credentials in chat
 The person may not be technical. Use plain words and one step at a time. Don't show file paths, tool names
 or error codes unless they ask, and never ask them to open a terminal or install anything by hand.
 
-Use the task list: Engine, Review folder, House style, Intake, and Test.
+Use the task list: Engine, Review folder, House style, Sample reviews, Intake, and Test.
 
 ## 1. Engine
 
@@ -70,12 +70,27 @@ team can edit it any time.
   (like "en dash in verse ranges") and that "go through the house style decisions" walks through them.
   Don't do it now unless they ask.
 
-## 4. Intake
+## 4. Sample reviews
 
-Start in Cowork on the reviewing computer with an explicitly selected review folder. Use synthetic
-documents first. Use “review this file” for a single file, or “check Submissions, folder only” in that
-selected folder. If sharing via OneDrive, use the locally synced folder and keep it limited to the comms
-review team.
+Before anything real, show them the reviewer at work on practice pieces. Do this as part of setup unless
+they say to skip it.
+
+- Call `sample_reviews` with the review folder. It puts four made-up pieces (from "Maple Grove Church",
+  with real-world mistakes left in on purpose) in a `Sample reviews` folder and returns that folder as
+  `workspace`.
+- Review each file in `to_review` with the review skill's "Review one file" steps, in `mode: "direct"`,
+  passing the returned `workspace`, never the review folder itself, so samples stay out of the church's
+  records. Do the judgment work exactly as for a real piece.
+- If `to_review` is empty and `review_copies` lists copies, they were reviewed before; point to them.
+- Report one line per piece: its name and its worst scorecard rating. Then say which to open first: the
+  one with the most "Needs work" ratings, then the most notes. Say once that samples use the starter house
+  style, not theirs, and that they can delete the `Sample reviews` folder any time.
+
+## 5. Intake
+
+Start in Cowork on the reviewing computer with an explicitly selected review folder. After the sample
+reviews, use “review this file” for a single file, or “check Submissions, folder only” in that selected
+folder. If sharing via OneDrive, use the locally synced folder and keep it limited to the comms review team.
 
 For explicit Outlook intake, follow [Outlook setup and review](../review/references/outlook.md).
 Call `outlook_connection` for the selected workspace; it verifies the bound review mailbox without
@@ -83,13 +98,14 @@ reading messages. When it succeeds, offer the separate Outlook mode. Never choos
 run. If it isn't configured, leave Outlook unchanged and direct the administrator to the setup guide.
 Don't ask for tokens, connect accounts, or change schedule settings in chat.
 
-## 5. Report
+## 6. Report
 
 A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to do next.
 
 - Engine (version)
 - Review folder (its name; shared or this computer only)
 - House style (the church's name; its own or the starter)
+- Sample reviews (how many reviewed, and which review copy to open first)
 - Intake (direct, folder-only, or verified Outlook)
 - Test (from `setup_check`: caught the sample's mistakes and wrote a review copy)
 

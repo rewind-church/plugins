@@ -13,3 +13,6 @@ npm-debug.log*
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Claude Code unpacks a plugin's .mcpb here when it runs from --plugin-dir
+.mcpb-cache/

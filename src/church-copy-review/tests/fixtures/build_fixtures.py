@@ -72,6 +72,7 @@ BOOKLET_P7 = [
 
 # Embedded fonts for the sample PDFs, as (regular, bold). A font is used only if text written with it reads
 # back unchanged: Arial, for one, reads hyphens back as soft hyphens, which hides the samples' dash mistakes.
+# The samples that ship with the engine use DejaVu (free to redistribute); the others are for local test runs.
 FONT_PAIRS = [
     ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf",) * 2,  # macOS
@@ -79,6 +80,21 @@ FONT_PAIRS = [
     ("C:/Windows/Fonts/ARIALUNI.TTF",) * 2,
 ]
 ROUND_TRIP = "1:1-2 a—b “Q” it’s εὐαγγέλιον 6:30PM- 8:30PM"
+
+
+def _dejavu() -> tuple[str, str] | None:
+    """DejaVu from the system, else the copy matplotlib bundles (`uv run --with matplotlib`)."""
+    linux = FONT_PAIRS[0]
+    if all(Path(f).is_file() for f in linux):
+        return linux
+    try:
+        import matplotlib
+
+        ttf = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+        pair = (str(ttf / "DejaVuSans.ttf"), str(ttf / "DejaVuSans-Bold.ttf"))
+        return pair if all(Path(f).is_file() for f in pair) else None
+    except ImportError:
+        return None
 
 
 def _reads_back(font: str) -> bool:
@@ -90,18 +106,19 @@ def _reads_back(font: str) -> bool:
     return " ".join(text.split()) == ROUND_TRIP
 
 
-def _unicode_fonts() -> tuple[str | None, str | None]:
+def _unicode_fonts(dejavu_only: bool = False) -> tuple[str | None, str | None]:
     """The first installed font pair that keeps curly quotes, dashes and Greek; else (None, None) for base-14."""
-    for regular, bold in FONT_PAIRS:
+    pairs = [p for p in [_dejavu()] if p] + ([] if dejavu_only else FONT_PAIRS[1:])
+    for regular, bold in pairs:
         if Path(regular).is_file() and Path(bold).is_file() and _reads_back(regular) and _reads_back(bold):
             return regular, bold
     return None, None
 
 
-def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None):
+def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None, fonts=None):
     import pymupdf
 
-    regular, bold = _unicode_fonts()
+    regular, bold = fonts or _unicode_fonts()
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
     if band:  # a solid color band across the top, like the re|kindle flyer's navy header
@@ -120,11 +137,19 @@ def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None):
         if y > 720:
             page = doc.new_page(width=612, height=792)
             y = 60
-    doc.save(str(path))
+    doc.subset_fonts()
+    doc.save(str(path), garbage=4, deflate=True, use_objstms=1, no_new_id=True)
 
 
-def build(out: Path = HERE) -> dict[str, Path]:
+def build(out: Path = HERE, shipped: bool = False) -> dict[str, Path]:
+    """Write the four samples to out. shipped=True requires DejaVu (the engine bundles these files)."""
     import docx
+
+    fonts = None
+    if shipped:
+        fonts = _unicode_fonts(dejavu_only=True)
+        if not fonts[0]:
+            raise SystemExit("The shipped samples need DejaVu: run with `uv run --with matplotlib` or install it.")
 
     out.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -134,14 +159,18 @@ def build(out: Path = HERE) -> dict[str, Path]:
     files["letter"] = out / "Rekindle invitation letter.docx"
     d.save(str(files["letter"]))
     files["flyer"] = out / "Rekindle flyer.pdf"
-    _pdf(files["flyer"], REKINDLE_FLYER, band=(0.17, 0.25, 0.45))
+    _pdf(files["flyer"], REKINDLE_FLYER, band=(0.17, 0.25, 0.45), fonts=fonts)
     files["booklet"] = out / "Booklet page 7.pdf"
-    _pdf(files["booklet"], BOOKLET_P7)
+    _pdf(files["booklet"], BOOKLET_P7, fonts=fonts)
     files["harbor"] = out / "Harbor card back.pdf"
-    _pdf(files["harbor"], [(t, False) for t in HARBOR_BACK])
+    _pdf(files["harbor"], [(t, False) for t in HARBOR_BACK], fonts=fonts)
     return files
 
 
+SHIPPED = HERE.parents[1] / "engine" / "data" / "samples"
+
 if __name__ == "__main__":
-    for k, v in build().items():
+    # Rebuild the samples the engine ships (setup's sample reviews):
+    #   uv run --with-requirements engine/server.py --with matplotlib python tests/fixtures/build_fixtures.py
+    for k, v in build(SHIPPED, shipped=True).items():
         print(k, v)

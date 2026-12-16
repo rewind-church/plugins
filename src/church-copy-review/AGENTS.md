@@ -66,6 +66,7 @@ engine/copyreview/
   tuning.py                rule suggestions, the team's rule decisions (rules.yaml edits), facts, weekly report
   setup.py                 setup_check health check
 engine/data/               engine reference data that isn't a style choice (Bible book names)
+                           and samples/, the made-up pieces setup reviews (built by tests/fixtures)
 launcher/launch.js         Node launcher Claude Desktop runs (built-in Node). Downloads pinned uv and Vale
                            (SHA-256 in pins.json), starts the engine with uv, answers the MCP handshake from
                            tools.json while the engine warms up, then relays stdio.
@@ -121,6 +122,9 @@ uv run --with-requirements engine/server.py python tests/network/outlook_transpo
 
 # real first install from an empty folder (downloads uv, Vale, Python, packages)
 RP_FIRST_RUN=1 uv run --with-requirements engine/server.py --with pytest --with segno --with vale==3.29.0.0 pytest tests/test_launcher.py
+
+# rebuild the sample pieces the engine ships (needs DejaVu, which matplotlib bundles)
+uv run --with-requirements engine/server.py --with matplotlib python tests/fixtures/build_fixtures.py
 
 # rebuild the plugin at the repository root (the launcher tests use it), or check it matches this source
 uv run tools/build.py

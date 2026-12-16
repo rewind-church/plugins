@@ -13,6 +13,9 @@ MAX_MODEL_CASES = 3
 # against precision; they're kept so the record shows how much went unreviewed.
 BUCKETS = {"accepted": "accepted", "accepted_fixed": "accepted", "overruled": "overruled",
            "exception": "exception", "accepted_silent": "unreviewed"}
+# Made-up pieces with mistakes left in, for trying the reviewer before real documents (Maple Grove Church).
+SAMPLES = Path(__file__).resolve().parents[1] / "data" / "samples"
+SAMPLE_FOLDER = "Sample reviews"
 # For photos of pages the engine can't read fonts or colours, so Claude checks these by eye as well.
 IMAGE_EYE_RULES = ("TYP-1", "TYP-2", "CLR-1", "GFX-3")
 
@@ -615,6 +618,41 @@ def house_style_brief() -> dict:
         "bible_translation": p.get("bible_translation") or None,
         "brand": {"fonts": b.get("font_families") or [], "title_fonts": b.get("title_fonts_label") or
                   ", ".join(b.get("title_families") or []), "colors": b.get("colors") or {}},
+    }
+
+
+def sample_reviews(workspace: str) -> dict:
+    """Put the sample pieces in <review folder>/Sample reviews/Submissions to review like real ones. That folder
+    is its own workspace with its own records, so sample reviews never reach the church's log, rule stats or
+    weekly summary, and they use the starter house style (the samples are from a made-up church)."""
+    import shutil
+
+    if not workspace:
+        raise ValueError("Choose the review folder first.")
+    ws = resolve_workspace(workspace)
+    if not ws.is_dir():
+        raise ValueError(f"The review folder {ws} doesn't exist yet. Run setup first.")
+    sandbox = ws / SAMPLE_FOLDER
+    if sandbox.is_symlink():
+        raise ValueError(f"{SAMPLE_FOLDER} must be a real folder, not a link.")
+    store = Store(sandbox)
+    store.submissions.mkdir(parents=True, exist_ok=True)
+    added = []
+    for src in sorted(p for p in SAMPLES.iterdir() if p.is_file() and not p.name.startswith(".")):
+        dst = store.submissions / f"SAMPLE - {src.name}"
+        if not dst.exists():
+            shutil.copyfile(src, dst)
+            added.append(dst.name)
+    pending_files = [p["file_path"] for p in store.pending()]
+    return {
+        "workspace": str(sandbox),
+        "added": added,
+        "to_review": pending_files,
+        "review_copies": sorted(str(p) for p in store.review.glob("* - review.*")),
+        "house_style": "starter",
+        "note": "Made-up pieces from Maple Grove Church with real-world mistakes left in. Reviews here use the "
+                "starter house style and stay out of the church's own log and rule stats. Delete the "
+                f"{SAMPLE_FOLDER} folder any time.",
     }
 
 
