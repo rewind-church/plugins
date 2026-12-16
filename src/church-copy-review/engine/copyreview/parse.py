@@ -26,6 +26,21 @@ ASK_FOR = {
 }
 QR_DPI = 200
 MAX_QR_PAGES = 12
+# One page rendering stays under this many pixels (about 120 MB): a PDF can declare a page hundreds of inches
+# wide, which at full resolution would exhaust memory. A 24 x 36 in poster at QR_DPI still fits.
+MAX_RENDER_PIXELS = 40_000_000
+
+
+def render_dpi(page, dpi: float) -> float:
+    """dpi, lowered as needed so rendering this page stays under MAX_RENDER_PIXELS."""
+    pixels = (page.rect.width / 72 * dpi) * (page.rect.height / 72 * dpi)
+    return dpi if pixels <= MAX_RENDER_PIXELS else 0.99 * dpi * (MAX_RENDER_PIXELS / pixels) ** 0.5  # pixels round up
+
+
+def _zoom(dpi: float):
+    import pymupdf
+
+    return pymupdf.Matrix(dpi / 72, dpi / 72)  # one number would mean a rotation
 
 
 class AskSender(ValueError):
@@ -573,6 +588,8 @@ def parse_pdf(path: Path, page_transcriptions: dict | None = None) -> dict:
 
 def pdf_print_info(doc, max_pages: int = MAX_QR_PAGES) -> tuple[dict, list]:
     """What a print shop checks: image resolution and colour, bleed, and embedded fonts."""
+    import pymupdf
+
     images, pages, not_embedded = [], [], []
     for pno in range(min(len(doc), max_pages)):
         page = doc[pno]
@@ -590,7 +607,7 @@ def pdf_print_info(doc, max_pages: int = MAX_QR_PAGES) -> tuple[dict, list]:
         # Does the artwork run to the edge of the page? Sample the outermost pixels at low resolution.
         edge = 0.0
         try:
-            pix = page.get_pixmap(dpi=20, alpha=False)
+            pix = page.get_pixmap(matrix=_zoom(render_dpi(page, 20)), alpha=False)
             w, h, n, s = pix.width, pix.height, pix.n, pix.samples
             inked = lambda x, y: min(s[(y * w + x) * n:(y * w + x) * n + 3]) < 235
             sides = [[inked(x, 0) for x in range(w)], [inked(x, h - 1) for x in range(w)],
@@ -610,6 +627,7 @@ def pdf_print_info(doc, max_pages: int = MAX_QR_PAGES) -> tuple[dict, list]:
 def pdf_qr_codes(doc, max_pages: int = MAX_QR_PAGES) -> list[dict]:
     """QR codes on the first pages, read from a rendering so drawn (vector) codes count too."""
     try:
+        import pymupdf
         import zxingcpp  # noqa: F401
         from PIL import Image
     except ImportError:  # pragma: no cover
@@ -617,7 +635,8 @@ def pdf_qr_codes(doc, max_pages: int = MAX_QR_PAGES) -> list[dict]:
     out = []
     for pno in range(min(len(doc), max_pages)):
         try:
-            pix = doc[pno].get_pixmap(dpi=QR_DPI, alpha=False)
+            page = doc[pno]
+            pix = page.get_pixmap(matrix=_zoom(render_dpi(page, QR_DPI)), alpha=False)
             img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         except Exception:  # noqa: BLE001
             continue

@@ -483,6 +483,8 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
     import pymupdf
     from collections import Counter
 
+    from . import parse
+
     b = config.brand()
     allowed = [_hex(c) for c in list((b.get("colors") or {}).values()) + list(b.get("accent_colors") or [])]
     out = []
@@ -494,9 +496,9 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
         if not page_segs:
             continue
         page = doc[pno]
-        pix = page.get_pixmap(dpi=30, colorspace=pymupdf.csRGB, alpha=False)
+        k = parse.render_dpi(page, 30) / 72
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(k, k), colorspace=pymupdf.csRGB, alpha=False)
         sm, w = pix.samples, pix.width
-        k = 30 / 72
         photos = [tuple(v * k for v in info["bbox"]) for info in page.get_image_info()]
 
         def in_photo(i):

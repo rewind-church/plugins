@@ -48,10 +48,9 @@ BOOKLET_P7 = [
     ("The word “Gospel” comes from the Greek word εὐαγγέλιον "
      "which literally means “Good News!” The Gospel is the core of our faith and the beginning of a life with "
      "Jesus. Saying “Yes” to Jesus means entering into His grand story of redemption and relationship.", False),
-    ("“Let me now remind you, dear brothers and sisters, of the Good News I preached to you before. You welcomed it "
-     "then, and you still stand firm in it. It is this Good News that saves you if you continue to believe the message "
-     "I told you—unless, of course, you believed something that was never true in the first place.” "
-     "1 Corinthians 15:1-2", False),
+    ("“Now I declare to you, brothers, the gospel which I preached to you, which also you received, in which you "
+     "also stand, by which also you are saved, if you hold firmly the word which I preached to you—unless you "
+     "believed in vain.” 1 Corinthians 15:1-2", False),  # World English Bible (public domain)
     ("CREATION", True),
     ("God created the world perfectly and made humans in His image to be in close realtionship with Him (Genesis 1:27).", False),
     ("FALL", True),

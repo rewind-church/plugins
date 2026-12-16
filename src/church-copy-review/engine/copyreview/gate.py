@@ -201,7 +201,8 @@ def fix_line(f: dict, for_sender: bool = False) -> str:
         if fix and (len(fix) > 120 or _LINKISH.search(fix)):
             fix = None
     if fix:
-        end = "" if not where and fix.rstrip()[-1:] in ".!?" else "."  # no “...anything.”.
+        last = fix.rstrip().rstrip("”’\"')]").rstrip()[-1:]  # look past closing quotes and brackets
+        end = "" if not where and last and last in ".!?…" else "."  # no “...anything.”.
         return f"Change “{f['quote']}” to “{fix}”{where}{end}"
     return f"“{f['quote']}”{where}: {message}"
 

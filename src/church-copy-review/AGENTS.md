@@ -153,6 +153,11 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
 - **Direct by default.** `review_finish` defaults to `mode: "direct"` (review copy, no email). Submission
   mode needs a verified sender and submission key and is used only by `outlook_review` for a bound Outlook
   item. `record_email_sent` is a compatibility stub that never records anything as sent.
+- **Samples keep their own records.** `sample_reviews` puts the shipped samples in `<review folder>/Sample
+  reviews`, its own workspace (starter house style, own log and stats). `prepare`, `finish` and
+  `change_list` route anything under that folder there whatever workspace they're passed, and linked
+  sample folders are refused, so a sample can't reach the church's log, rule stats or weekly summary.
+  The shipped samples quote Scripture only from public-domain translations.
 - **The file reviewed is the file annotated.** `doc_id` is the file's SHA-256 fingerprint; finish refuses if
   the file changed after prepare (OneDrive sync) and annotates a snapshot of the prepared bytes.
 - **Links are checked once, by the engine.** `verify_publication_links` sends bounded HEAD requests through

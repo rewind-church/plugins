@@ -131,7 +131,7 @@ def prepare(file_path: str, workspace: str = "", transcription: str = "", page_t
     path = Path(file_path).expanduser().resolve()
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
-    store = Store(resolve_workspace(workspace, str(path)))
+    store = Store(_route(resolve_workspace(workspace, str(path)), path))
     doc_id = store.file_fingerprint(path)
     diffs = _transcription_check(transcription, transcription_2, page_transcriptions, page_transcriptions_2)
     if diffs:
@@ -220,7 +220,7 @@ def finish(doc_id: str, workspace: str = "", model_findings: list | None = None,
     """Finish one review. Safe to call twice: the same call returns the first result and writes nothing new."""
     if not re.fullmatch(r"(?:[0-9a-f]{12}|[0-9a-f]{64})", doc_id):
         raise ValueError("Use the document ID returned by review_prepare.")
-    store = Store(resolve_workspace(workspace))
+    store = _store_for_doc(resolve_workspace(workspace), doc_id)
     if mode not in {"direct", "submission"}:
         raise ValueError("Unsupported review mode. Choose direct or submission.")
     if mode == "submission" and (not sender or not submission_key):
@@ -383,7 +383,7 @@ def record_email_sent(email_id: str, workspace: str = "") -> dict:
 
 def change_list(review_copy_path: str, workspace: str = "", reply_verdicts: dict | None = None) -> dict:
     path = Path(review_copy_path).expanduser().resolve()
-    store = Store(resolve_workspace(workspace, str(path)))
+    store = Store(_route(resolve_workspace(workspace, str(path)), path))
     with store.lock():
         return _change_list(store, path, reply_verdicts)
 
@@ -621,6 +621,32 @@ def house_style_brief() -> dict:
     }
 
 
+def _is_link(p: Path) -> bool:
+    return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+
+
+def _sample_store(ws: Path) -> "Store | None":
+    """The Sample reviews workspace inside this review folder, when there is a real one."""
+    sandbox = ws / SAMPLE_FOLDER
+    return Store(sandbox) if sandbox.is_dir() and not _is_link(sandbox) else None
+
+
+def _route(ws: Path, path: Path) -> Path:
+    """A file under <review folder>/Sample reviews keeps its own records, whatever workspace the caller passed."""
+    sandbox = ws / SAMPLE_FOLDER
+    if sandbox.is_dir() and not _is_link(sandbox) and path.resolve().is_relative_to(sandbox.resolve()):
+        return sandbox
+    return ws
+
+
+def _store_for_doc(ws: Path, doc_id: str) -> "Store":
+    """The store holding a prepared document: the review folder's, or its Sample reviews' when it's a sample."""
+    sample = _sample_store(ws) if not ws.name == SAMPLE_FOLDER else None
+    if sample and (sample.work / "docs" / f"{doc_id}.json").exists():
+        return sample
+    return Store(ws)  # constructed last, so its house style is the active one
+
+
 def sample_reviews(workspace: str) -> dict:
     """Put the sample pieces in <review folder>/Sample reviews/Submissions to review like real ones. That folder
     is its own workspace with its own records, so sample reviews never reach the church's log, rule stats or
@@ -633,14 +659,15 @@ def sample_reviews(workspace: str) -> dict:
     if not ws.is_dir():
         raise ValueError(f"The review folder {ws} doesn't exist yet. Run setup first.")
     sandbox = ws / SAMPLE_FOLDER
-    if sandbox.is_symlink():
-        raise ValueError(f"{SAMPLE_FOLDER} must be a real folder, not a link.")
+    for p in (sandbox, sandbox / "Submissions", sandbox / "Review"):
+        if _is_link(p):  # a link could point samples at the church's own folders
+            raise ValueError(f"{p.relative_to(ws)} must be a real folder, not a link.")
     store = Store(sandbox)
     store.submissions.mkdir(parents=True, exist_ok=True)
     added = []
     for src in sorted(p for p in SAMPLES.iterdir() if p.is_file() and not p.name.startswith(".")):
         dst = store.submissions / f"SAMPLE - {src.name}"
-        if not dst.exists():
+        if not (dst.exists() or _is_link(dst)):
             shutil.copyfile(src, dst)
             added.append(dst.name)
     pending_files = [p["file_path"] for p in store.pending()]

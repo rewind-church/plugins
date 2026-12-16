@@ -84,7 +84,8 @@ they say to skip it.
 - If `to_review` is empty and `review_copies` lists copies, they were reviewed before; point to them.
 - Report one line per piece: its name and its worst scorecard rating. Then say which to open first: the
   one with the most "Needs work" ratings, then the most notes. Say once that samples use the starter house
-  style, not theirs, and that they can delete the `Sample reviews` folder any time.
+  style, not theirs, that they can try "make the change list" on one, and that they can delete the
+  `Sample reviews` folder any time.
 
 ## 5. Intake
 
@@ -103,7 +104,7 @@ Don't ask for tokens, connect accounts, or change schedule settings in chat.
 A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to do next.
 
 - Engine (version)
-- Review folder (its name; shared or this computer only)
+- Review folder (its name; shared, or ✅ "this computer only" with the one-line OneDrive tip: it works, so it isn't ❌)
 - House style (the church's name; its own or the starter)
 - Sample reviews (how many reviewed, and which review copy to open first)
 - Intake (direct, folder-only, or verified Outlook)
