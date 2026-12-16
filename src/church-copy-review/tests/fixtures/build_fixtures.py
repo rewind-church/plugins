@@ -70,11 +70,38 @@ BOOKLET_P7 = [
 ]
 
 
+# Embedded fonts for the sample PDFs, as (regular, bold). A font is used only if text written with it reads
+# back unchanged: Arial, for one, reads hyphens back as soft hyphens, which hides the samples' dash mistakes.
+FONT_PAIRS = [
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf",) * 2,  # macOS
+    ("/Library/Fonts/Arial Unicode.ttf",) * 2,  # macOS, or Windows with Office
+    ("C:/Windows/Fonts/ARIALUNI.TTF",) * 2,
+]
+ROUND_TRIP = "1:1-2 a—b “Q” it’s εὐαγγέλιον 6:30PM- 8:30PM"
+
+
+def _reads_back(font: str) -> bool:
+    import pymupdf
+
+    doc = pymupdf.open()
+    doc.new_page().insert_textbox(pymupdf.Rect(20, 20, 580, 200), ROUND_TRIP, fontsize=11, fontname="t", fontfile=font)
+    text = pymupdf.open("pdf", doc.tobytes())[0].get_text()
+    return " ".join(text.split()) == ROUND_TRIP
+
+
+def _unicode_fonts() -> tuple[str | None, str | None]:
+    """The first installed font pair that keeps curly quotes, dashes and Greek; else (None, None) for base-14."""
+    for regular, bold in FONT_PAIRS:
+        if Path(regular).is_file() and Path(bold).is_file() and _reads_back(regular) and _reads_back(bold):
+            return regular, bold
+    return None, None
+
+
 def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None):
     import pymupdf
 
-    fonts = Path("/usr/share/fonts/truetype/dejavu")
-    regular, bold = fonts / "DejaVuSans.ttf", fonts / "DejaVuSans-Bold.ttf"
+    regular, bold = _unicode_fonts()
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
     if band:  # a solid color band across the top, like the re|kindle flyer's navy header
@@ -82,7 +109,7 @@ def _pdf(path: Path, blocks: list[tuple[str, bool]], band: tuple | None = None):
     y = 60
     for text, heading in blocks:
         size = 18 if heading else 11
-        if regular.exists():
+        if regular:
             name, file = ("dvb", str(bold)) if heading else ("dv", str(regular))
         else:  # base-14 fallback: curly quotes and Greek won't survive
             name, file = ("hebo" if heading else "helv"), None
