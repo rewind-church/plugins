@@ -189,6 +189,8 @@ def prepare(file_path: str, workspace: str = "", transcription: str = "", page_t
         "format": parsed["format"],
         "pages_needing_transcription": parsed["needs_transcription"],
         "link_verification": network_targets,
+        "bleed_not_checked": [p["page"] for p in (parsed.get("print") or {}).get("pages") or []
+                              if p.get("edge_coverage", 0) is None and not p["has_bleed"]],
         **({"transcription_checked": bool(transcription_2 or page_transcriptions_2)}
            if (transcription or page_transcriptions) else {}),
         "segments": [
@@ -686,9 +688,11 @@ def sample_reviews(workspace: str) -> dict:
 
     if not workspace:
         raise ValueError("Choose the review folder first.")
-    ws = resolve_workspace(workspace)
-    if ws.name == SAMPLE_FOLDER:  # passed the sample folder itself: use the review folder it sits in
-        ws = ws.parent
+    given = Path(workspace).expanduser()
+    if given.name == SAMPLE_FOLDER:  # passed the sample folder itself: check it as given, use its review folder
+        _check_sandbox(given)
+        given = given.parent
+    ws = resolve_workspace(str(given))
     if not ws.is_dir():
         raise ValueError(f"The review folder {ws} doesn't exist yet. Run setup first.")
     samples = sorted(p for p in SAMPLES.glob("*") if p.is_file() and not p.name.startswith("."))

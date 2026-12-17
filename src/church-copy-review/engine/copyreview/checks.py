@@ -456,7 +456,8 @@ def verify_publication_links(parsed) -> tuple[dict, list[dict]]:
                   or any(x["status"] not in {"reachable", "broken"} for x in all_records))
     status = "manual_review_required" if unresolved else "checked" if all_records else "no_targets_detected"
     return {"status": status, "links": link_records, "qr_codes": qr_records,
-            "record_limit_reached": overflow, "pdf_pages_not_qr_scanned": unscanned_pdf_pages}, findings
+            "record_limit_reached": overflow, "pdf_pages_not_qr_scanned": unscanned_pdf_pages,
+            "qr_pages_scanned_poorly": parsed.get("qr_pages_not_scanned") or []}, findings
 
 
 # ---------------------------------------------------------------- colors (CLR-1)

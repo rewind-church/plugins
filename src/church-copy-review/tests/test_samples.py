@@ -161,6 +161,17 @@ def test_a_linked_sample_folder_is_refused(tmp_path, linked):
     assert after == before  # nothing created in the church's folders
 
 
+def test_sample_reviews_refuses_a_linked_sample_folder_passed_by_name(tmp_path):
+    """Sample reviews linked into the church's Submissions, then passed by its own path: the samples would have
+    become the church's pending pieces."""
+    ws = _church(tmp_path)
+    (ws / "Submissions").mkdir(exist_ok=True)
+    (ws / core.SAMPLE_FOLDER).symlink_to(ws / "Submissions", target_is_directory=True)
+    with pytest.raises(ValueError, match="shortcut"):
+        core.sample_reviews(str(ws / core.SAMPLE_FOLDER))
+    assert not list((ws / "Submissions").rglob("SAMPLE - *")) and core.pending(str(ws))["pending"] == []
+
+
 def test_a_broken_link_at_a_sample_is_left_alone(tmp_path):
     ws = _church(tmp_path)
     sub = ws / core.SAMPLE_FOLDER / "Submissions"
@@ -308,17 +319,24 @@ def test_a_page_that_cant_be_rendered_is_not_reported_as_checked(tmp_path, monke
     doc.new_page().insert_text((72, 72), "Join us Sunday at 10am.")
     doc.save(str(path))
 
-    def broken(self, *a, **k):
-        raise RuntimeError("render failed")
+    real = pymupdf.Page.get_pixmap
+
+    def broken(self, *a, matrix=None, **k):  # the QR (200 dpi) and edge (20 dpi) renders fail; page images don't
+        if matrix is not None and abs(matrix.a - 100 / 72) > 0.01:
+            raise RuntimeError("render failed")
+        return real(self, *a, matrix=matrix, **k)
 
     monkeypatch.setattr(pymupdf.Page, "get_pixmap", broken)
     parsed = parse.parse(path)
     assert parsed["qr_pages_not_scanned"] == [1]
     assert parsed["print"]["pages"][0]["edge_coverage"] is None
     status, _ = checks.verify_publication_links(parsed)
-    assert status["status"] == "manual_review_required" and status["pdf_pages_not_qr_scanned"] == 1
-    prn = [f for f in published.check_print(parsed) if f["rule_id"] == "PRN-2"]
-    assert prn and "Couldn't check" in prn[0]["message"]
+    assert status["status"] == "manual_review_required" and status["qr_pages_scanned_poorly"] == [1]
+    assert not [f for f in published.check_print(parsed) if f["rule_id"] == "PRN-2"]  # not the bleed rule's stats
+    ws = _church(tmp_path)
+    prep = core.prepare(str(path), str(ws))
+    assert prep["bleed_not_checked"] == [1]  # the review tells a person to look instead
+    assert prep["link_verification"]["qr_pages_scanned_poorly"] == [1]
 
 
 def test_sample_reviews_needs_an_existing_review_folder(tmp_path):

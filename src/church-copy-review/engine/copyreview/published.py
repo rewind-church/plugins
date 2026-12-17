@@ -270,15 +270,8 @@ def check_print(parsed) -> list[dict]:
     if len(low) > 3:
         out[-1]["message"] += f" {len(low) - 3} more images are low resolution too."
     info = parsed.get("print") or {}
-    no_bleed = [p for p in info.get("pages") or [] if not p["has_bleed"]]
-    edge = [p for p in no_bleed if (p["edge_coverage"] or 0) >= 0.5]
-    unchecked = [p for p in no_bleed if p["edge_coverage"] is None]
-    if unchecked and not edge:
-        seg = _seg_near(parsed, unchecked[0]["page"])
-        pages = ", ".join(str(p["page"]) for p in unchecked[:6])
-        out.append(_f("PRN-2", seg, _lead(seg), None,
-                      f"Couldn't check whether color runs to the edge of page{'s' if len(unchecked) > 1 else ''} "
-                      f"{pages}, and the file has no bleed. If it does, export with 0.125 in bleed and crop marks."))
+    # A page whose edges couldn't be sampled (edge_coverage None) is reported by prepare as bleed_not_checked.
+    edge = [p for p in info.get("pages") or [] if (p["edge_coverage"] or 0) >= 0.5 and not p["has_bleed"]]
     if edge:
         seg = _seg_near(parsed, edge[0]["page"])
         pages = ", ".join(str(p["page"]) for p in edge[:6])
