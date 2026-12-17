@@ -5,7 +5,7 @@ description: >
   review tool", "get started with copy review", "check the review setup", "is the review engine working", or
   runs /setup, asks to check the Outlook review connection, and whenever the copy-review-engine tools are missing or return engine_unavailable.
 metadata:
-  version: "0.3.0"
+  version: "0.4.1"
 ---
 
 # Set up copy review
@@ -20,12 +20,12 @@ without opening or reading the inbox. Never request or print credentials in chat
 The person may not be technical. Use plain words and one step at a time. Don't show file paths, tool names
 or error codes unless they ask, and never ask them to open a terminal or install anything by hand.
 
-Use the task list: Engine, Review folder, House style, Intake, and Test.
+Use the task list: Engine, Review folder, House style, Sample reviews, Intake, and Test.
 
 ## 1. Engine
 
 Call `setup_check` with no workspace. It warms the engine up, which the first time includes a one-time
-download of its free tools (about two minutes, needs the internet), then reviews a sample document.
+download of its free tools (about two minutes, needs the internet), then reviews a built-in test document.
 
 - **No copy-review-engine tools at all:** say "The review engine didn't load." Ask them to quit Claude
   completely, reopen Cowork in Claude Desktop, and try again. If it is still missing, report that
@@ -70,12 +70,33 @@ team can edit it any time.
   (like "en dash in verse ranges") and that "go through the house style decisions" walks through them.
   Don't do it now unless they ask.
 
-## 4. Intake
+## 4. Sample reviews
 
-Start in Cowork on the reviewing computer with an explicitly selected review folder. Use synthetic
-documents first. Use “review this file” for a single file, or “check Submissions, folder only” in that
-selected folder. If sharing via OneDrive, use the locally synced folder and keep it limited to the comms
-review team.
+Before anything real, show them the reviewer at work on practice pieces. Do this on a first setup unless
+they say to skip it. When they only asked to check the setup ("check the review setup", "is the review
+engine working"), skip it unless they ask for the samples: it would bring back a `Sample reviews` folder
+they deleted and review it all again.
+
+- Call `sample_reviews` with the review folder. It puts four made-up pieces (from "Maple Grove Church",
+  with real-world mistakes left in on purpose) in a `Sample reviews` folder and returns that folder as
+  `workspace`. If it returns an error, say what it says in plain words, mark this step ❌ and go on to
+  Intake.
+- Review each file in `to_review` with the review skill's "Review one file" steps, in `mode: "direct"`,
+  passing the returned `workspace`. Do the judgment work exactly as for a real piece. Pieces listed in
+  `review_copies` were reviewed before; don't review them again.
+- If a piece doesn't end with a review copy (an error, or a step that needs a person), name it and say why
+  in plain words, and go on to the next.
+- Report one line per piece: its name and its worst scorecard rating (use the rubric ratings you gave in
+  `review_finish`). Then say which copy to open first: the one with the most "Needs work" ratings, then the
+  most notes (`counts.submitter` from `review_finish`). Say once that the copies are in the Review folder
+  inside `Sample reviews`, that samples are checked against the starter house style, not theirs, that they
+  can try "make the change list" on one, and that they can delete the `Sample reviews` folder any time.
+
+## 5. Intake
+
+Start in Cowork on the reviewing computer with an explicitly selected review folder. After the sample
+reviews, use “review this file” for a single file, or “check Submissions, folder only” in that selected
+folder. If sharing via OneDrive, use the locally synced folder and keep it limited to the comms review team.
 
 For explicit Outlook intake, follow [Outlook setup and review](../review/references/outlook.md).
 Call `outlook_connection` for the selected workspace; it verifies the bound review mailbox without
@@ -83,15 +104,18 @@ reading messages. When it succeeds, offer the separate Outlook mode. Never choos
 run. If it isn't configured, leave Outlook unchanged and direct the administrator to the setup guide.
 Don't ask for tokens, connect accounts, or change schedule settings in chat.
 
-## 5. Report
+## 6. Report
 
 A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to do next.
 
 - Engine (version)
-- Review folder (its name; shared or this computer only)
+- Review folder (its name, and "shared" or "this computer only"; this computer only is still ✅, with the
+  one-line OneDrive tip)
 - House style (the church's name; its own or the starter)
+- Sample reviews (✅ when every piece has a review copy: how many, and which to open first; ❌ with
+  "N of 4 reviewed" and why when one didn't finish; "skipped" when you skipped it)
 - Intake (direct, folder-only, or verified Outlook)
-- Test (from `setup_check`: caught the sample's mistakes and wrote a review copy)
+- Test (from `setup_check`: caught the test document's mistakes and wrote a review copy)
 
 Then how it works from here, in three lines:
 

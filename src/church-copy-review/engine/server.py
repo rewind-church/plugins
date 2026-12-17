@@ -92,6 +92,16 @@ def pending_submissions(workspace: str) -> dict:
 
 
 @server.tool()
+def sample_reviews(workspace: str) -> dict:
+    """Try the reviewer on made-up sample pieces before real documents. Copies any that aren't there yet into
+    <workspace>/Sample reviews/Submissions and returns that folder as the workspace to review them in, the
+    files still to review, and any review copies already made. Sample reviews use the starter house style and
+    stay out of the church's own records. Errors if the review folder doesn't exist or the sample folder has a
+    link in it."""
+    return _safe(core.sample_reviews, workspace)
+
+
+@server.tool()
 def review_prepare(file_path: str, workspace: str = "", transcription: str = "",
                    page_transcriptions: dict[str, str] | None = None, transcription_2: str = "",
                    page_transcriptions_2: dict[str, str] | None = None) -> dict:

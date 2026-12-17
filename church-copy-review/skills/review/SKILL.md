@@ -6,7 +6,7 @@ description: >
   (Word, PDF, PowerPoint, text or image), asks to review the configured Submissions folder, or asks for
   a copy/paste feedback preview for a specific document reviewed in this task.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # Copy review
@@ -66,8 +66,11 @@ modes as separate jobs; never infer a mailbox job from a file, folder, or legacy
      call again if they carry copy.
    - The engine automatically checks eligible public links and QR destinations. A confirmed broken
      destination can appear as a finding. If `link_verification.status` is `manual_review_required`,
-     report that remaining targets need human review, including any PDF pages flagged outside the
-     first 12-page QR scan. Do not open, retry or recite destinations yourself.
+     report that remaining targets need human review: name any pages in
+     `link_verification.qr_pages_scanned_poorly` (QR codes there may not have read) and any pages past
+     the first 12, which aren't scanned for QR codes. Do not open, retry or recite destinations yourself.
+   - `bleed_not_checked` lists print pages whose edges couldn't be checked for bleed; for a print piece,
+     say a person should check whether color runs to the edge of those pages.
 2. Classify the piece from its segments: `title` (short, like "Bridge card"), `publication_type`
    (newsletter, email, poster, card, flyer, booklet, letter, social post, slide, other), `channel`
    (print, email, social, instagram, web) and `ministry`. The channel matters: print checks (image
