@@ -167,9 +167,13 @@ def test_a_broken_link_at_a_sample_is_left_alone(tmp_path):
     sub.mkdir(parents=True)
     target = tmp_path / "elsewhere" / "planted.pdf"
     (sub / "SAMPLE - Booklet page 7.pdf").symlink_to(target)
+    (tmp_path / "elsewhere").mkdir()
+    for name in ("Harbor card back.pdf", "Rekindle flyer.pdf"):  # planted where a temporary copy might go
+        (sub / f".SAMPLE - {name}.part").symlink_to(tmp_path / "elsewhere" / name)
     out = core.sample_reviews(str(ws))
     assert "SAMPLE - Booklet page 7.pdf" not in out["added"] and len(out["added"]) == 3
-    assert not target.exists()
+    assert not list((tmp_path / "elsewhere").iterdir())  # nothing written through either kind of link
+    assert not list(sub.glob(".sample-*"))  # no temporary copies left behind
 
 
 @pytest.mark.parametrize("linked", ["Review", "Review/.copy-review", "Submissions", ""])

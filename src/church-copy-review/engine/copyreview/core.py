@@ -682,6 +682,7 @@ def sample_reviews(workspace: str) -> dict:
     sample that isn't there yet; refuses a missing review folder and a Sample reviews folder with a link in it."""
     import os
     import shutil
+    import tempfile
 
     if not workspace:
         raise ValueError("Choose the review folder first.")
@@ -701,9 +702,10 @@ def sample_reviews(workspace: str) -> dict:
     for src in samples:
         dst = store.submissions / f"SAMPLE - {src.name}"
         if not (dst.exists() or _is_link(dst)):
-            part = dst.with_name(f".{dst.name}.part")  # copy, then rename: never a half-written sample
-            shutil.copyfile(src, part)
-            os.replace(part, dst)
+            fd, part = tempfile.mkstemp(dir=store.submissions, prefix=".sample-")  # a new file, never a link
+            with os.fdopen(fd, "wb") as out, open(src, "rb") as data:
+                shutil.copyfileobj(data, out)
+            os.replace(part, dst)  # renamed into place: never a half-written sample
             added.append(dst.name)
     return {
         "workspace": str(sandbox),
