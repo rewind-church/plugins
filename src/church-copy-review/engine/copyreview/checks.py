@@ -450,12 +450,14 @@ def verify_publication_links(parsed) -> tuple[dict, list[dict]]:
                                "Check that they are meant to be different."))
     all_records = link_records + qr_records
     unscanned_pdf_pages = (max(0, parsed.get("page_count", 0) - parse.MAX_QR_PAGES)
+                           + len(parsed.get("qr_pages_not_scanned") or [])
                            if parsed.get("format") == "pdf" else 0)
     unresolved = (overflow or unscanned_pdf_pages
                   or any(x["status"] not in {"reachable", "broken"} for x in all_records))
     status = "manual_review_required" if unresolved else "checked" if all_records else "no_targets_detected"
     return {"status": status, "links": link_records, "qr_codes": qr_records,
-            "record_limit_reached": overflow, "pdf_pages_not_qr_scanned": unscanned_pdf_pages}, findings
+            "record_limit_reached": overflow, "pdf_pages_not_qr_scanned": unscanned_pdf_pages,
+            "qr_pages_scanned_poorly": parsed.get("qr_pages_not_scanned") or []}, findings
 
 
 # ---------------------------------------------------------------- colors (CLR-1)
@@ -483,6 +485,8 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
     import pymupdf
     from collections import Counter
 
+    from . import parse
+
     b = config.brand()
     allowed = [_hex(c) for c in list((b.get("colors") or {}).values()) + list(b.get("accent_colors") or [])]
     out = []
@@ -494,9 +498,9 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
         if not page_segs:
             continue
         page = doc[pno]
-        pix = page.get_pixmap(dpi=30, colorspace=pymupdf.csRGB, alpha=False)
+        k = parse.render_dpi(page, 30) / 72
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(k, k), colorspace=pymupdf.csRGB, alpha=False)
         sm, w = pix.samples, pix.width
-        k = 30 / 72
         photos = [tuple(v * k for v in info["bbox"]) for info in page.get_image_info()]
 
         def in_photo(i):

@@ -270,7 +270,8 @@ def check_print(parsed) -> list[dict]:
     if len(low) > 3:
         out[-1]["message"] += f" {len(low) - 3} more images are low resolution too."
     info = parsed.get("print") or {}
-    edge = [p for p in info.get("pages") or [] if p["edge_coverage"] >= 0.5 and not p["has_bleed"]]
+    # A page whose edges couldn't be sampled (edge_coverage None) is reported by prepare as bleed_not_checked.
+    edge = [p for p in info.get("pages") or [] if (p["edge_coverage"] or 0) >= 0.5 and not p["has_bleed"]]
     if edge:
         seg = _seg_near(parsed, edge[0]["page"])
         pages = ", ".join(str(p["page"]) for p in edge[:6])

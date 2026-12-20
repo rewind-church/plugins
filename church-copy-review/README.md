@@ -20,8 +20,10 @@ first setup. File and folder review need no Outlook account. Outlook mode requir
    synced OneDrive folder with access limited to the reviewers. Add an existing `House Style` folder
    there if the church already has one. Otherwise setup copies in the starter. The
    [House Style kit](./house-style/README.md) has the schema and an offline validator.
-3. In Cowork, select that folder and say **set up copy review**. Start with the bundled synthetic sample
-   so you can verify that the engine loads and produces a review copy before using real documents.
+3. In Cowork, select that folder and say **set up copy review**. Setup checks the engine, sets up the house
+   style, then reviews four made-up sample pieces in a `Sample reviews` folder inside your review folder, so
+   you can open a finished review copy before using real documents. Samples are checked against the starter
+   house style and stay out of your church's review log. Delete that folder any time.
 4. If the engine does not load, quit and reopen Claude Desktop. If it is still missing, stop and report
    the error rather than reviewing without the engine.
 
