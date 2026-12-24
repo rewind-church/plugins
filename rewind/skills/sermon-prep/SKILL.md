@@ -23,6 +23,6 @@ Cite every claim about prior teaching with the returned title, date, speaker, li
 
 ## Read, discuss, and save
 
-Continue long transcripts with the returned offsets and `transcriptHash`. Discuss does not save. Use `history` when the user asks to resume earlier research. Use `add_to_chat` only for an explicit save request. For a story, fetch a versioned transcript page at its moment before selecting exact contiguous wording and the original segment start. Never add omission markers to the exact source wording.
+Continue long transcripts with the returned offsets and `transcriptHash`. **Ask Claude about this/these** does not save. Use `history` when the user asks to resume earlier research. Use `add_to_chat` only for an explicit save request. For a story, fetch a versioned transcript page at its moment before selecting exact contiguous wording and the original segment start. Never add omission markers to the exact source wording.
 
 The research contract governs cost disclosure, confirmation, uncertain saves, request limits, and errors. Optional `ask` synthesis or deep `trace_theme` uses metered Rewind allowance only after explicit confirmation for that request. Never set `spendConfirmed` yourself.

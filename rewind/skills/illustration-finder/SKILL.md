@@ -21,7 +21,7 @@ For a specific message, `reasons.illustrations: "not_analyzed"` is different fro
 
 ## Save a chosen story from the transcript
 
-Save only when the user asks. Discuss, reading, and opening never authorize a save.
+Save only when the user asks. **Ask Claude about this/these**, reading, and opening never authorize a save.
 
 Before any illustration save, call `get_sermon` with its `sermonId`, the returned moment as `at`, and `include: ["transcript"]`. This returns a versioned page. Select exact contiguous wording from `parts.transcriptSegments` and use the original starting segment's `startSeconds`. If the story spans pages, continue with the returned offsets and `transcriptHash`. Preserve the contiguous selected range.
 
