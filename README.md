@@ -2,7 +2,7 @@
 
 Connect Claude Desktop or [Claude Code](https://code.claude.com/docs/en/plugins) to your church's recorded teaching through [Rewind](https://rewind.church).
 
-This repository is the official Rewind plugin marketplace. Version 0.6.3 uses browser sign-in with OAuth and the ten-tool MCP App catalog. It includes five skills and two commands. Rewind cannot create, edit, or delete sermon content through this connection. It can save source clips you choose to your private Rewind history, visible in Saved under Research.
+This repository is the official Rewind plugin marketplace. Version 0.6.4 uses browser sign-in with OAuth and the ten-tool MCP App catalog. It includes five skills and two commands. Rewind cannot create, edit, or delete sermon content through this connection. It can save source clips you choose to your private Rewind history, visible in Saved under Research.
 
 This marketplace also has **Church Copy Review**, a separate plugin that checks a church's publications
 against its own house style. It doesn't use Rewind. See [Church Copy Review](#church-copy-review) below.
@@ -62,11 +62,11 @@ The plugin uses these ten App tools:
 
 The five skills are Sermon prep, Corpus lookup, Study brief, Series planner, and Illustration finder. Use plain language or invoke `/rewind:rewind-prep` and `/rewind:rewind-lookup`. See the [plugin README](./rewind/README.md) for examples.
 
-Research results can render an interactive App in a compatible host. Discuss selected respects the checked sources and keeps its request brief, with attributed wording previews and explicit shortening or omission labels. Save puts a reference or quotation in **Saved → Research** in Rewind, with church labels and removal controls. Reading and discussing do not save. A client that does not render MCP Apps can still receive supported tool text and structured results. Installing this plugin does not install a native ChatGPT plugin or prove a host's behavior. See [other-client setup](./docs/mcp-setup.md#connect-other-mcp-clients).
+Research results can render an interactive App in a compatible host. **Ask Claude about these** respects the checked sources and keeps its request brief, with attributed wording previews and explicit shortening or omission labels. Save puts a reference or quotation in **Saved → Research** in Rewind, with church labels and removal controls. Reading and asking Claude do not save. A client that does not render MCP Apps can still receive supported tool text and structured results. Installing this plugin does not install a native ChatGPT plugin or prove a host's behavior. See [other-client setup](./docs/mcp-setup.md#connect-other-mcp-clients).
 
 ## Permissions, cost, and data
 
-Each request uses your current church membership and permissions. OAuth connections and optional personal tokens have request and spending limits and can be revoked from Connections. A clip belongs to your account in that church. Reading or discussing a source does not save it.
+Each request uses your current church membership and permissions. OAuth connections and optional personal tokens have request and spending limits and can be revoked from Connections. A clip belongs to your account in that church. Reading or asking Claude about a source does not save it.
 
 Retrieval, stored artifacts, illustrations, and source evidence use no metered Rewind synthesis. Searches can use query embeddings. Optional Rewind-written synthesis from `ask` or `trace_theme` uses your church's metered allowance only after your explicit confirmation. Credit amounts and balances may be unavailable. Your Claude subscription or API costs are separate.
 

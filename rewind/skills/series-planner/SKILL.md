@@ -21,6 +21,6 @@ Describe repeated teaching and recorded gaps neutrally. Repetition can be intent
 
 ## Sources and cost
 
-Use `find_illustrations` when a proposed week needs past stories. Preserve full available story wording and the original teller. For a requested save, first get a versioned transcript page at the story moment, then send exact contiguous wording and its original segment start to `add_to_chat`. Discuss never saves. `history` recalls earlier chosen sources.
+Use `find_illustrations` when a proposed week needs past stories. Preserve full available story wording and the original teller. For a requested save, first get a versioned transcript page at the story moment, then send exact contiguous wording and its original segment start to `add_to_chat`. **Ask Claude about this/these** never saves. `history` recalls earlier chosen sources.
 
 The research contract governs transcript continuation, save recovery, request limits, and errors. Planning evidence is free of metered Rewind synthesis. Optional deep `trace_theme` or synthesized `ask` requires the returned cost disclosure and an explicit yes for that request before `spendConfirmed: true`.

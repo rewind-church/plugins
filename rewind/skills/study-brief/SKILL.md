@@ -22,6 +22,6 @@ Present the passage and context, cited prior treatments, key observations, possi
 
 Compare subjects by obtaining evidence for each and reading it in context in the conversation. Use `trace_theme` for dated statements and `map_topic` when grouped indexed-word counts help. The preacher decides what to adopt.
 
-Discuss does not save. Use `add_to_chat` only for a requested save and `history` to resume earlier chosen sources. Before saving a story, fetch a versioned transcript page at its moment. Use exact contiguous wording and the original segment start. Do not add omission markers.
+**Ask Claude about this/these** does not save. Use `add_to_chat` only for a requested save and `history` to resume earlier chosen sources. Before saving a story, fetch a versioned transcript page at its moment. Use exact contiguous wording and the original segment start. Do not add omission markers.
 
 The research contract governs request limits, errors, data controls, and uncertain saves. Source evidence uses no metered Rewind synthesis. Optional synthesized `ask` requires its cost disclosure and an explicit yes for that request before `spendConfirmed: true`. Never infer consent or invent an amount or balance.

@@ -1,6 +1,6 @@
 # Rewind for Claude
 
-Search your church's recorded teaching, read original context, and prepare a message with cited sources. Version 0.6.3 connects through browser sign-in with OAuth and selects Rewind's ten-tool MCP App catalog. The connection cannot create, edit, or delete sermon content. It saves selected source clips to your private Rewind history only when you ask.
+Search your church's recorded teaching, read original context, and prepare a message with cited sources. Version 0.6.4 connects through browser sign-in with OAuth and selects Rewind's ten-tool MCP App catalog. The connection cannot create, edit, or delete sermon content. It saves selected source clips to your private Rewind history only when you ask.
 
 ## Connect and install
 
@@ -81,7 +81,7 @@ Every corpus claim needs its returned title, date, speaker, source link, and tim
 
 Long transcripts page. Continue `get_sermon` with `parts.transcriptPage.nextOffset` as `offset`, `nextSegmentOffset` as `segmentOffset`, and the same `transcriptHash`. A final page does not mean earlier pages were read. The App's continuation control keeps pages in one reader, while separate conversation tool calls may open separate host panels.
 
-**Discuss selected** uses only checked sources. Its brief request includes source labels and selected wording previews, so short quotations reach the conversation even if the host cannot expose additional App context. Shortened previews and omitted sources are labeled. A host without context support receives a readable fallback of up to 6,000 characters. Discuss neither saves nor automatically opens transcripts. Clear every checkbox to disable it. A sermon reference has no quotation attached and is labeled accordingly.
+**Ask Claude about these** uses only checked sources. Its brief request includes source labels and selected wording previews, so short quotations reach the conversation even if the host cannot expose additional App context. Shortened previews and omitted sources are labeled. A host without context support receives a readable fallback of up to 6,000 characters. Asking Claude neither saves nor automatically opens transcripts. Clear every checkbox to disable it. A sermon reference has no quotation attached and is labeled accordingly.
 
 **Save** keeps the chosen reference or quotation in **Saved → Research** in Rewind (`/my#research`). The App's **View Saved research** link opens that section. Items identify their church and can be removed there, including receipts whose source or access is no longer available. Disconnecting the client does not delete history. Removing a save deletes its stored quotation/reference; minimal operation metadata remains to prevent an old retry from restoring it. A new deliberate save uses a new request key.
 
