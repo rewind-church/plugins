@@ -210,7 +210,8 @@ Each credential has a burst limit, a daily request limit, and a daily spending c
 | `daily_limit` | Stop calling tools. The daily request window resets within 24 hours. |
 | `auth_required` or HTTP 401 | For OAuth, select the plugin connection in `/mcp` and authenticate again with your own account. For the optional token connection, replace your revoked or expired token. |
 | Invalid field or unknown key | Correct the named input. Preserve the requested scope. |
-| `retryable: false` or a refusal without a `code` | Read the message, correct a named issue, and do not loop. |
+| `retryable: true` without a `code` (a timeout) | Retry the same free call once, or narrow it by date or speaker. Stop if it fails again. |
+| `retryable: false` or any other refusal without a `code` | Read the message, correct a named issue, and do not loop. |
 | HTTP 404 on the App URL | Check the church URL and ask Rewind whether MCP App access is available for that environment. |
 
 Do not blindly repeat a confirmed synthesis after an uncertain failure. It may already have spent allowance. An explicit `rate_limited` refusal permits the single delayed retry above. Never mint credentials to evade request or spending limits.
