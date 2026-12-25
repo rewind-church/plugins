@@ -14,6 +14,10 @@ Use **Cowork in Claude Desktop** on the reviewing computer. The local engine nee
 first setup. File and folder review need no Outlook account. Outlook mode requires a separately
 [configured dedicated mailbox](./outlook/README.md).
 
+You need a paid Claude plan, about 1 GB of free disk space, and a Mac or a Windows computer with an Intel or
+AMD processor. Windows laptops with ARM chips (such as Snapdragon) aren't supported yet. Reviewers without
+Claude need Word, and Adobe Acrobat Reader for review copies of PDFs and pictures.
+
 1. In Claude Desktop, open **Plugins** (or **Customize → Plugins**), choose **Add → Add marketplace**, and
    enter `rewind-church/plugins`. Then find **Church Copy Review** and choose **Add** (or **Install**).
 2. Make a dedicated review folder, for example `Comms Review`. If the team shares files, use a locally
