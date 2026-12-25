@@ -387,3 +387,24 @@ def test_classify_reply():
     assert review_copy.classify_reply("No") == "overrule"
     assert review_copy.classify_reply("fixed") == "accept"
     assert review_copy.classify_reply("No problem, fixed") is None
+
+
+def _semicolon_note(text):
+    from copyreview import checks
+    from copyreview.parse import _segment
+
+    found = checks.run_auto({"segments": [_segment(0, text, "Test", "body")], "fonts": [], "hyphen_breaks": []})
+    return next(f for f in found if f["rule_id"] == "SCR-10"), found
+
+
+def test_a_semicolon_fix_never_types_back_a_mistake():
+    """One item fixed "Roamns" and another told the designer to type "Roamns 5:8; Ephesians 2:8-10"."""
+    note, found = _semicolon_note("We are saved by grace (Roamns 5:8, Ephesians 2:8-10).")
+    assert note["fix"] is None and "semicolon" in note["message"]
+    assert "Romans 5:8" in [f.get("fix") for f in found]
+    assert not [f for f in found if "Roamns" in (f.get("fix") or "")]
+
+
+def test_a_semicolon_fix_is_kept_when_the_references_are_right():
+    note, _ = _semicolon_note("We are all in need of grace (Romans 3:23, Isaiah 59:2).")
+    assert note["fix"] == "Romans 3:23; Isaiah 59:2"
