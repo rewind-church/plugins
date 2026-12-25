@@ -387,3 +387,34 @@ def test_classify_reply():
     assert review_copy.classify_reply("No") == "overrule"
     assert review_copy.classify_reply("fixed") == "accept"
     assert review_copy.classify_reply("No problem, fixed") is None
+
+
+def test_a_wider_correction_includes_the_smaller_ones():
+    """A change list must never tell the designer to type back a mistake another note fixes."""
+    from copyreview import gate
+    from copyreview.parse import _segment
+
+    text = "We are saved by grace (Roamns 5:8, Ephesians 2:8-10)."
+    parsed = {"segments": [_segment(0, text, "Test", "body")]}
+    found = [
+        {"rule_id": "SCR-5", "segment_id": 0, "quote": "Roamns 5:8", "fix": "Romans 5:8", "message": "m"},
+        {"rule_id": "SCR-8", "segment_id": 0, "quote": "Ephesians 2:8-10", "fix": "Ephesians 2:8–10", "message": "m"},
+        {"rule_id": "SCR-10", "segment_id": 0, "quote": "Roamns 5:8, Ephesians 2:8-10",
+         "fix": "Roamns 5:8; Ephesians 2:8-10", "message": "m"},
+    ]
+    kept, _ = gate.merge(parsed, found, [], {}, {})
+    fixes = {f["rule_id"]: f["fix"] for f in kept}
+    assert fixes == {"SCR-5": "Romans 5:8", "SCR-8": "Ephesians 2:8–10", "SCR-10": "Romans 5:8; Ephesians 2:8–10"}
+
+
+def test_a_correction_that_could_mean_two_places_is_left_alone():
+    from copyreview import gate
+    from copyreview.parse import _segment
+
+    parsed = {"segments": [_segment(0, "Bring teh cups and teh plates today.", "Test", "body")]}
+    found = [
+        {"rule_id": "SPL-1", "segment_id": 0, "quote": "teh", "fix": "the", "message": "m"},
+        {"rule_id": "GRM-5", "segment_id": 0, "quote": "teh cups and teh plates", "fix": "teh cups, teh plates", "message": "m"},
+    ]
+    kept, _ = gate.merge(parsed, found, [], {}, {})
+    assert {f["rule_id"]: f["fix"] for f in kept}["GRM-5"] == "teh cups, teh plates"

@@ -27,9 +27,17 @@ Use the task list: Engine, Review folder, House style, Sample reviews, Intake, a
 Call `setup_check` with no workspace. It warms the engine up, which the first time includes a one-time
 download of its free tools (about two minutes, needs the internet), then reviews a built-in test document.
 
-- **No copy-review-engine tools at all:** say "The review engine didn't load." Ask them to quit Claude
-  completely, reopen Cowork in Claude Desktop, and try again. If it is still missing, report that
-  the installed marketplace plugin did not expose its engine. Stop here.
+- **No copy-review-engine tools at all:** say "The review engine didn't load here." The engine runs on their
+  computer, and Claude sometimes runs a task in the cloud instead. Ask them to try these in order, one at a
+  time, and stop at the first that works:
+  1. Quit Claude Desktop completely, reopen it, start a new task in the review folder and say "set up copy
+     review" again.
+  2. In Claude Desktop, open the **Code** tab, start a new session that runs on their own computer (Local),
+     choose the same review folder and say the same thing. Everything works the same there, and they can keep
+     using it for reviews. They don't need to write any code.
+
+  If the engine is missing in both places, say the plugin is installed but its engine isn't starting, and that
+  the person who set this up for them needs to know. Stop here; never review without the engine.
 - **`engine_unavailable`:** if the message is about first-time setup or the internet, say it's still
   downloading, wait about a minute, and call `setup_check` again, up to three times. If it still fails, say
   what the message says in plain words (usually: check the internet connection) and stop.
