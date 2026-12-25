@@ -2,10 +2,10 @@
 name: setup
 description: >
   This skill should be used when someone says "set up copy review", "set up the review tool", "install the
-  review tool", "get started with copy review", "check the review setup", "is the review engine working", or
+  review tool", "get started with copy review", "turn on automatic reviews", "check the review setup", "is the review engine working", or
   runs /setup, asks to check the Outlook review connection, and whenever the copy-review-engine tools are missing or return engine_unavailable.
 metadata:
-  version: "0.4.1"
+  version: "0.7.0"
 ---
 
 # Set up copy review
@@ -20,7 +20,9 @@ without opening or reading the inbox. Never request or print credentials in chat
 The person may not be technical. Use plain words and one step at a time. Don't show file paths, tool names
 or error codes unless they ask, and never ask them to open a terminal or install anything by hand.
 
-Use the task list: Engine, Review folder, House style, Sample reviews, Intake, and Test.
+Use the task list: Engine, Review folder, House style, Sample reviews, Automatic reviews, and Test.
+
+If they only ask to turn on automatic reviews, do step 5 after checking the engine and the review folder.
 
 ## 1. Engine
 
@@ -87,8 +89,8 @@ they deleted and review it all again.
 
 - Call `sample_reviews` with the review folder. It puts four made-up pieces (from "Maple Grove Church",
   with real-world mistakes left in on purpose) in a `Sample reviews` folder and returns that folder as
-  `workspace`. If it returns an error, say what it says in plain words, mark this step ❌ and go on to
-  Intake.
+  `workspace`. If it returns an error, say what it says in plain words, mark this step ❌ and go on
+  to Automatic reviews.
 - Review each file in `to_review` with the review skill's "Review one file" steps, in `mode: "direct"`,
   passing the returned `workspace`. Do the judgment work exactly as for a real piece. Pieces listed in
   `review_copies` were reviewed before; don't review them again.
@@ -100,7 +102,38 @@ they deleted and review it all again.
   inside `Sample reviews`, that samples are checked against the starter house style, not theirs, that they
   can try "make the change list" on one, and that they can delete the `Sample reviews` folder any time.
 
-## 5. Intake
+## 5. Automatic reviews
+
+This makes the folder work by itself: someone saves a piece in `Submissions`, and its review copy appears in
+`Review`. When a reviewer is done, they move the review copy to `Review/Finished`, and the designer's change
+list appears in `Review`. Claude has no "when a file arrives" trigger, so a scheduled task looks once an hour.
+
+It needs the **Code** tab in Claude Desktop, in a **Local** session opened on the review folder, because the
+engine and the folder are on this computer. If the scheduled task tools aren't here, or this isn't a Local
+session, say so and ask them to open one and say "turn on automatic reviews".
+
+- Look at the scheduled tasks first. If one for this folder already exists, don't make a second one.
+- Say what you're about to turn on: Claude will check the folder every hour, 8 to 5 on weekdays, on this
+  computer, and each check uses a little of their Claude plan, even when there's nothing new. Ask if those
+  hours suit them.
+- Create a recurring local task titled "Copy Review", scheduled `0 8-17 * * 1-5` or the hours they chose, with
+  this prompt, putting in the full path of the review folder:
+
+  > Use the church-copy-review:review skill to do an automatic folder run. Workspace: FULL PATH. Nobody is
+  > watching, so don't ask questions.
+
+- Then ask them to do this, one step at a time:
+  1. Open **Scheduled** in the Code tab, choose **Copy Review**, then **Edit**. Check that the folder is the
+     review folder, and set the permission mode to **Auto**. If Auto isn't offered, choose **Accept edits**.
+  2. Put a real piece in `Submissions`, wait two minutes, then choose **Run now**. If Claude asks to use a tool,
+     choose **Always allow**. The review copy should appear in `Review`.
+  3. In Claude's settings, turn on **Keep computer awake**.
+- Tell them the limits once: the computer must be on, awake (a closed laptop lid stops it) and online, with
+  Claude and OneDrive open. If it was off, Claude checks when it's back. A new piece takes up to about an hour
+  and a quarter to be picked up; "check Submissions, folder only" does it now.
+- If they'd rather not, skip it. They can start reviews by hand.
+
+## Other ways in
 
 Start on the reviewing computer, in the part of Claude Desktop where the engine loaded, with an explicitly
 selected review folder. After the sample
@@ -111,7 +144,7 @@ For explicit Outlook intake, follow [Outlook setup and review](../review/referen
 Call `outlook_connection` for the selected workspace; it verifies the bound review mailbox without
 reading messages. When it succeeds, offer the separate Outlook mode. Never choose it for a folder-only
 run. If it isn't configured, leave Outlook unchanged and direct the administrator to the setup guide.
-Don't ask for tokens, connect accounts, or change schedule settings in chat.
+Don't ask for tokens, connect accounts, or change an existing schedule for Outlook in chat.
 
 ## 6. Report
 
@@ -123,15 +156,15 @@ A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to 
 - House style (the church's name; its own or the starter)
 - Sample reviews (✅ when every piece has a review copy: how many, and which to open first; ❌ with
   "N of 4 reviewed" and why when one didn't finish; "skipped" when you skipped it)
-- Intake (direct, folder-only, or verified Outlook)
+- Automatic reviews (✅ once a **Run now** made a review copy; ❌ with what's left to do; "off" if they skipped it)
 - Test (from `setup_check`: caught the test document's mistakes and wrote a review copy)
 
 Then how it works from here, in three lines:
 
-- Drop files in `Submissions/` or attach one to a new review task.
+- Put files in `Submissions/`. With automatic reviews on, that's all; otherwise say "check Submissions, folder only".
 - Review copies appear in `Review`. Open one in Word, or in Acrobat Reader if it's a PDF: fix the text or resolve a note to accept it, reply
   "No" if it's wrong or "Fine here" if it's an exception, add your own comments for anything missed.
-- When you're done with a review copy, say "make the change list". Everything is logged in
+- When you're done with a review copy, move it to `Review/Finished` (or say "make the change list"). Everything is logged in
   `Review/Review log.csv` and `Review/Review dashboard.html`.
 
 End with: "Say 'check the review setup' any time something seems off."

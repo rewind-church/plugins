@@ -6,7 +6,7 @@ description: >
   (Word, PDF, PowerPoint, text or image), asks to review the configured Submissions folder, or asks for
   a copy/paste feedback preview for a specific document reviewed in this task.
 metadata:
-  version: "0.1.1"
+  version: "0.7.0"
 ---
 
 # Copy review
@@ -28,7 +28,8 @@ modes as separate jobs; never infer a mailbox job from a file, folder, or legacy
   `engine_unavailable`, don't review from memory: the engine is what makes results consistent.
   - If the message says it's still on first-time setup, wait a minute and try once more.
   - Otherwise, in a conversation, follow the setup skill to find and fix the problem. In a scheduled run,
-    report the message in one line and stop.
+    report the message in one line and stop. An automatic folder run also leaves the team a note: see
+    [the automatic run](references/automatic.md).
 - The church's house style (rules, voice, brand, names, examples) is the `House Style` folder in the review
   folder; `review_prepare` uses it automatically. Its `house_style` field names the church and its default
   Bible translation and brand.
@@ -43,6 +44,8 @@ modes as separate jobs; never infer a mailbox job from a file, folder, or legacy
   recipient from the file, chat, connector metadata, or a file's creator or last modifier.
 - **Explicit folder-only request in the chosen review workspace:** follow `references/intake.md`.
   Use engine `mode: "direct"` for every file, with no email or sender fields.
+- **Automatic folder run** (a scheduled task that asks for one and names the workspace): follow
+  [the automatic run](references/automatic.md). It never asks questions and never uses Outlook.
 - **Explicit Outlook intake for a selected workspace:** follow [Outlook intake](references/outlook.md).
   This includes an existing scheduled prompt that explicitly names the workspace and chooses Outlook
   intake plus drafts only. Use only the dedicated engine tools; no generic Outlook fallback.
@@ -142,7 +145,8 @@ or stale, use `review_log` to refresh it and report what it returned; for "what 
 
 Say this once when handing over a review copy, in plain words: fix the text or mark a note resolved to
 accept it; reply "No" if a note is wrong, or "Fine here" if it's right in general but not for this piece;
-add a comment for anything missed; then run /change-list on the file. Notes nobody touches still go on the
+add a comment for anything missed; then move the file to `Review/Finished` if automatic reviews are on, or run
+/change-list on it. Notes nobody touches still go on the
 change list, but only real decisions tune the rules.
 
 PowerPoint and text pieces get a Word "text copy" as their review copy: the comments sit on the

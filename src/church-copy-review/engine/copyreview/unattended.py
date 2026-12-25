@@ -1,0 +1,173 @@
+"""What a scheduled run should do when nobody is watching: new files in Submissions to review, and review
+copies moved to Review/Finished to turn into change lists.
+
+The team only sees the folder, so anything that can't be done has to say so there. One bad file never holds up
+the others, a try is counted only when work on a file actually starts, and giving up on a file here never hides
+it from someone who reviews it by hand. What this keeps (auto.json) is local: one computer runs reviews.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import os
+import time
+from pathlib import Path
+
+import yaml
+
+from . import checks, config, parse
+from .state import FINISHED, Busy, Store, is_link
+
+NOT_RUNNING = "Copy Review isn't running.txt"  # left in Review by a run whose engine wouldn't work
+MAX_TRIES = 3  # then a person has to look at the file
+MAX_PER_RUN = 5  # the rest wait for the next run
+SETTLE_SECONDS = 120  # a file saved this recently may still be being worked on
+STUCK_SECONDS = 86400  # a file that can't be opened for this long gets a note
+_SCRAP = (".tmp", ".part", ".partial", ".crdownload", ".download", ".ini", ".db", ".lnk")
+
+UNREADABLE = ("The checker can't read this kind of file. Save the piece as a PDF and put the PDF in Submissions.")
+GAVE_UP = ("The checker tried three times and couldn't finish this one. Open it to be sure it isn't damaged or "
+           "password-protected, then save it again in the same folder. If that doesn't work, ask the person who "
+           "set up Copy Review.")
+STUCK = ("The checker hasn't been able to open this file for a day. Close it on every computer, and check that "
+         "OneDrive has finished syncing.")
+NOT_OURS = ("This isn't a review copy that Copy Review made, so there are no notes to turn into a change list. If "
+            "it's a piece to review, put it in Submissions instead. If it's a review copy someone renamed, give it "
+            "back its original name.")
+
+
+def folder_check(store: Store) -> dict:
+    """The next few things to do. Call under store.lock()."""
+    _can_review()
+    with contextlib.suppress(OSError):
+        (store.review / NOT_RUNNING).unlink(missing_ok=True)  # it is now
+    log, before, after = store.log(), store._read(store.work / "auto.json", {}), {}
+    moved = _moved(log)
+    out = {"to_review": [], "to_list": [], "needs_a_person": [], "not_ready": [], "waiting": 0}
+    for kind, path in ([("to_review", p) for p in _files(store.submissions, deep=True)]
+                       + [("to_list", p) for p in _files(store.review / FINISHED)]):
+        name = path.relative_to(store.workspace).as_posix()
+        rec = after[name] = before.get(name, {})
+        try:
+            content = path.read_bytes()
+            fresh = 0 <= time.time() - path.stat().st_mtime < SETTLE_SECONDS
+            digest = hashlib.sha256(content).hexdigest()
+            done = (store._was_handled(path, log) or digest in moved if kind == "to_review"
+                    else log.get("listed", {}).get(path.name) == digest)
+        except OSError:  # open in Word, or OneDrive hasn't brought it down yet
+            rec.setdefault("blocked_since", time.time())
+            out["not_ready"].append(path.name)
+            if time.time() - rec["blocked_since"] > STUCK_SECONDS and rec.get("told") != STUCK:
+                _tell(store, path, STUCK, rec, out)
+            continue
+        rec.pop("blocked_since", None)
+        if rec.get("version") != digest:  # a new version gets a fresh start
+            rec.clear()
+            rec["version"] = digest
+        if done or rec.get("told") in (UNREADABLE, GAVE_UP, NOT_OURS):
+            continue
+        if fresh:
+            out["not_ready"].append(path.name)
+        elif kind == "to_review" and path.suffix.lower() not in parse.SUPPORTED:
+            _tell(store, path, UNREADABLE, rec, out)
+        elif kind == "to_list" and not _ours(store, path, log):
+            _tell(store, path, NOT_OURS, rec, out)
+        elif rec.get("tries", 0) >= MAX_TRIES:
+            _tell(store, path, GAVE_UP, rec, out)
+        elif len(out["to_review"]) + len(out["to_list"]) >= MAX_PER_RUN:
+            out["waiting"] += 1
+        else:
+            rec["offered"] = True
+            out[kind].append(store._pending_item(path, log) if kind == "to_review" else {"review_copy_path": str(path)})
+    store._write(store.work / "auto.json", after)
+    return out
+
+
+@contextlib.contextmanager
+def attempt(store: Store, path: Path):
+    """Count one try for a file a scheduled run was given, once work on it starts. Files nobody got to aren't
+    charged, and neither is a file that failed because of a lock or the engine rather than its own content."""
+    rec = _update(store, path, +1)
+    try:
+        yield
+    except Exception as e:
+        if rec and any(isinstance(x, (Busy, PermissionError, checks.EngineUnavailable, yaml.YAMLError))
+                       for x in (e, e.__cause__)):
+            _update(store, path, -1)
+        raise
+
+
+def _update(store: Store, path: Path, step: int) -> bool:
+    file = store.work / "auto.json"
+    try:
+        records, name = store._read(file, {}), path.relative_to(store.workspace).as_posix()
+    except ValueError:  # not in the review folder
+        return False
+    rec = records.get(name)
+    if not rec or bool(rec.get("offered")) != (step > 0):  # one try per time it was handed out
+        return False
+    rec["tries"], rec["offered"] = max(0, rec.get("tries", 0) + step), step < 0
+    store._write(file, records)
+    return True
+
+
+def _can_review():
+    """Fail now, once and out loud, rather than on every file."""
+    checks.vale_binary()
+    try:
+        if not config.rules():
+            raise ValueError("The House Style folder has no rules in rules.yaml, so nothing can be reviewed.")
+        for load in (config.names, config.brand, config.facts, config.profile, config.cases):
+            load()
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        where = f"{Path(mark.name).name}, line {mark.line + 1}," if mark else "A file"
+        raise ValueError(f"{where} in the House Style folder has a typing mistake, so nothing can be reviewed "
+                         "until it's fixed.") from e
+
+
+def _files(folder: Path, deep: bool = False) -> list[Path]:
+    """The visible files in a folder, oldest first. Anything that vanishes or can't be listed is left out."""
+    if is_link(folder):
+        raise ValueError(f"The {folder.name} folder must be a real folder in the review folder, not a link.")
+    folder.mkdir(parents=True, exist_ok=True)
+    found = []
+    for where, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if deep and not d.startswith(".") and not is_link(Path(where, d))
+                   and Path(d).suffix.lower() not in parse.ASK_FOR]  # a Mac "file" that is really a folder
+        for n in names:
+            p = Path(where, n)
+            if n.startswith((".", "~")) or n == "Icon\r" or p.suffix.lower() in _SCRAP or " - change list r" in n:
+                continue
+            with contextlib.suppress(OSError):
+                if p.is_file() and not is_link(p):
+                    found.append((p.stat().st_mtime, p))
+    return [p for _, p in sorted(found)]
+
+
+def _ours(store: Store, path: Path, log: dict) -> bool:
+    try:
+        return store.review_copy_entry(path.name, log) is not None
+    except ValueError:  # could be more than one piece
+        return False
+
+
+def _moved(log: dict) -> set[str]:
+    """Contents already reviewed whose original file is gone: tidying Submissions isn't a new submission."""
+    return {f["content"] for f in log["files"].values()
+            if f.get("content") and f.get("file") and not Path(f["file"]).exists()}
+
+
+def _tell(store: Store, path: Path, why: str, rec: dict, out: dict):
+    """Tell the team, in the folder they already look in, that a person has to deal with this file."""
+    where = path.relative_to(store.workspace).as_posix()
+    short = path.name if len(path.name) <= 60 else (f"{path.stem[:45]} {hashlib.sha256(where.encode()).hexdigest()[:6]}"
+                                                    f"{path.suffix[:9]}")
+    note = store.review / f"{short} - needs attention.txt"
+    try:
+        note.write_text(f"{where}\n\n{why}\n\nYou can delete this note.\n", encoding="utf-8")
+    except OSError:
+        note = None  # still reported by the run, and tried again next time
+    else:
+        rec["told"] = why
+    out["needs_a_person"].append({"file": path.name, "why": why, "note": str(note) if note else None})

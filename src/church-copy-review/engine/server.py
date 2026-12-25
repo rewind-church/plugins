@@ -92,6 +92,16 @@ def pending_submissions(workspace: str) -> dict:
 
 
 @server.tool()
+def folder_check(workspace: str) -> dict:
+    """For a scheduled run: what to do in the review folder now. to_review: new files in Submissions.
+    to_list: review copies a reviewer moved to Review/Finished that need a change list. At most five a run;
+    waiting counts the rest. A file that can't be reviewed, or that failed three times, gets a note in Review
+    and is listed in needs_a_person. not_ready: still syncing, open or just saved; the next run picks it up.
+    Status nothing_to_do means stop. An error means nothing can be reviewed until a person fixes it."""
+    return _safe(core.folder_check, workspace)
+
+
+@server.tool()
 def sample_reviews(workspace: str) -> dict:
     """Try the reviewer on made-up sample pieces before real documents. Copies any that aren't there yet into
     <workspace>/Sample reviews/Submissions and returns that folder as the workspace to review them in, the

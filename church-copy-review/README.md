@@ -53,6 +53,18 @@ OneDrive sync, and annotation round trips must be verified on the target compute
 5. Open `Review/Review log.csv` or `Review/Review dashboard.html` for status. Say **weekly summary**
    to see what reviewers corrected and what rules they might change.
 
+### Let the folder run itself
+
+Say **turn on automatic reviews** in a Local session in Claude Desktop's **Code** tab, opened on the review
+folder. Claude sets up a scheduled task that checks the folder every hour on weekdays:
+
+- A file saved in `Submissions/` gets its review copy in `Review/`.
+- A review copy moved to `Review/Finished/` gets its change list in `Review/`.
+- A file that can't be read, or that fails three times, gets a “needs attention” note in `Review/`.
+
+The computer must be on, awake and online, with Claude and OneDrive open. Each check uses some of the Claude
+plan, even when there's nothing new.
+
 ### The church's own website
 
 Say **check our website** to run the same checks on the church's live pages: the website in the house
