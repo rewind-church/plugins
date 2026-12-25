@@ -47,6 +47,8 @@ def folder_check(store: Store) -> dict:
         (store.review / NOT_RUNNING).unlink(missing_ok=True)  # it is now
     log, before, after = store.log(), store._read(store.work / "auto.json", {}), {}
     reviewed = {f["content"] for f in log["files"].values() if f.get("content")}  # also when moved or renamed
+    # Reviews from before 0.7.0 didn't record contents; an earlier check that found the file finished did.
+    reviewed |= {r["version"] for r in before.values() if "settled" in r and "told" not in r}
     listed = set(log.get("listed", {}).values())
     out = {"to_review": [], "to_list": [], "needs_a_person": [], "not_ready": [], "waiting": 0}
     for kind, path in ([("to_review", p) for p in _files(store.submissions, deep=True)]

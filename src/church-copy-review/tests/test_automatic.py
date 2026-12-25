@@ -286,6 +286,20 @@ def test_a_name_claude_spells_differently_is_the_same_file(ws, docs, disk, given
     assert core.folder_check(str(ws))["status"] == "nothing_to_do"
 
 
+def test_archiving_a_piece_reviewed_by_an_older_version_does_not_review_it_again(ws, docs):
+    reviewed(ws, docs)
+    store = core.Store(ws)
+    log = store.log()
+    for f in log["files"].values():
+        f.pop("content")
+    store.save_log(log)
+    assert core.folder_check(str(ws))["status"] == "nothing_to_do"
+    (ws / "Submissions" / "Done").mkdir()
+    shutil.move(ws / "Submissions" / "Flyer.docx", ws / "Submissions" / "Done" / "Flyer.docx")
+    for _ in range(3):
+        assert core.folder_check(str(ws))["status"] == "nothing_to_do"
+
+
 def test_reusing_an_archived_files_name_reviews_only_the_new_one(ws, docs):
     reviewed(ws, docs, "Bulletin.docx")
     (ws / "Submissions" / "Done").mkdir()

@@ -125,8 +125,9 @@ session, say so and ask them to open one and say "turn on automatic reviews".
 - Then ask them to do this, one step at a time:
   1. Open **Scheduled** in the Code tab, choose **Copy Review**, then **Edit**. Check that the folder is the
      review folder, and set the permission mode to **Auto**. If Auto isn't offered, choose **Accept edits**.
-  2. Put a real piece in `Submissions`, wait two minutes, then choose **Run now**. If Claude asks to use a tool,
-     choose **Always allow**. The review copy should appear in `Review`.
+  2. Put a real piece in `Submissions`, wait two minutes, then choose **Run now**. If Claude asks to use a
+     Copy Review tool or this folder, choose **Always allow**. If it asks for anything else, choose **Deny** and tell
+     the person who set this up. The review copy should appear in `Review`.
   3. In Claude's settings, turn on **Keep computer awake**.
 - Tell them the limits once: the computer must be on, awake (a closed laptop lid stops it) and online, with
   Claude and OneDrive open. If it was off, Claude checks when it's back. A new piece takes up to about an hour
