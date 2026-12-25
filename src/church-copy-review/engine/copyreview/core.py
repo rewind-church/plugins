@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,6 +26,28 @@ def _title_from(path: Path) -> str:
     for junk in (" - review", "_", "-"):
         stem = stem.replace(junk, " ")
     return " ".join(stem.split()) or path.name
+
+
+def _file_label(store, title: str, key: str, round_no: int) -> str:
+    """What a piece's files are called: its title, made safe for a file name. A name belongs to one piece for
+    good, across rounds; a different piece with the same title gets a number."""
+    base = " ".join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", title).split())[:80].strip(" .") or "Untitled"
+    base = re.sub(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)\.", r"\1", base)  # names Windows keeps for itself
+    same = lambda s: unicodedata.normalize("NFC", s).casefold()
+    copies = {same(k): v for k, v in store.log()["review_copies"].items()}
+    owners: dict[str, set] = {}
+    for name, entry in copies.items():
+        label, mark, _ = Path(name).stem.rpartition(" - review r")
+        if mark:
+            owners.setdefault(label, set()).add(entry["key"])
+    for n in range(1, 1000):
+        label = base if n == 1 else f"{base} ({n})"
+        if owners.get(same(label), {key}) != {key}:
+            continue
+        files = [f"{label} - review r{round_no}{ext}" for ext in (".docx", ".pdf")]
+        if all(same(f) in copies or not (store.review / f).exists() for f in files):  # not a file someone else put there
+            return label
+    raise ValueError(f"Too many pieces are called “{base}”. Give this one a different title.")
 
 
 def model_rule_briefs(stats: dict, has_pages: bool = True, fmt: str = "") -> list[dict]:
@@ -290,7 +313,8 @@ def _finish(store, doc_id, doc, call_id, model_findings, fixes, classification, 
             snapshot = Path(tmp) / path.name
             snapshot.write_bytes(source_bytes)
             review_path, anchored = review_copy.write_review_copy(snapshot, store.review, round_no, parsed, kept,
-                                                                  gate.scorecard_text(sc), submission_key=key)
+                                                                  gate.scorecard_text(sc),
+                                                                  label=_file_label(store, title, key, round_no))
         for f in kept:
             f["anchored"] = anchored.get(f["id"], False)
     mail = None if direct else gate.email(kept, to, title, sender_name)
@@ -423,7 +447,11 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
     decisions, misses = result["decisions"], result["misses"]
     text_copy = Path(data["file"]).suffix.lower() in parse.TEXT_COPY_EXT
     cl = review_copy.build_change_list(findings, decisions, misses, result["changes"], include_fixed=text_copy)
-    out_path = store.review / f"{data['key']}-r{data['round']} - change list.docx"
+    copy_name = next((k for k, v in log["review_copies"].items() if v is entry), "")
+    label, mark, _ = Path(copy_name).stem.rpartition(" - review r")
+    # Review copies made before 0.6.4 were named by their record key.
+    out_path = store.review / (f"{label} - change list r{data['round']}.docx" if mark else
+                               f"{data['key']}-r{data['round']} - change list.docx")
     try:
         review_copy.write_change_list(out_path, data["title"], cl)
     except PermissionError as e:
@@ -719,7 +747,7 @@ def sample_reviews(workspace: str) -> dict:
         "workspace": str(sandbox),
         "added": added,
         "to_review": [p["file_path"] for p in store.pending()],
-        "review_copies": sorted(str(p) for p in store.review.glob("* - review.*")),
+        "review_copies": sorted(str(p) for g in ("* - review.*", "* - review r*.*") for p in store.review.glob(g)),
         "house_style": "this folder's own" if (sandbox / "House Style").is_dir() else "starter",
         "note": "Made-up pieces from Maple Grove Church with real-world mistakes left in. They're checked "
                 "against the starter house style, not yours, and stay out of your church's review log and the "

@@ -176,7 +176,8 @@ def check_times(seg) -> list[dict]:
         covered.append((m.start(), m.end()))
         if quote != canonical:
             out.append(_f("TIM-2", seg, quote, canonical,
-                          "Write time ranges with full times, lowercase am/pm and a space on each side of the dash."))
+                          "Write time ranges with full times, "
+                          f"{'' if caps else 'lowercase am/pm, '}and a space on each side of the dash."))
     for m in SINGLE.finditer(text):
         if any(s <= m.start() < e for s, e in covered):
             continue
@@ -269,6 +270,8 @@ def check_acronyms(segments) -> list[dict]:
             a = m.group(0)
             if re.search(r"(?:Pastor|Ps|Rev|Dr|Mr|Mrs|Ms|[Tt]ext)\.?\s+$", seg["text"][:m.start()]):
                 continue  # "Pastor Sam", "text HOPE to 55555"
+            if re.match(r"[A-Z]{2},?\s+\d{5}\b", seg["text"][m.start():]):
+                continue  # the state in an address
             base = a[:-1] if a.endswith("s") and a[:-1].isupper() else a
             if a in ok or base in ok or base in seen:
                 continue

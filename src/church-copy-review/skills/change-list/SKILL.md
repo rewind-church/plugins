@@ -14,7 +14,7 @@ Turn a finished review copy into a clean, numbered change list for the designer,
 decisions so the checker learns from them.
 
 1. Find the review copy: the attached file, the one the reviewer names, or the newest file in `Review/`
-   whose name contains "- review r". Ask only if there are several and the reviewer didn't say which.
+   whose name contains "- review r" (or ends in "- review" before the file type, on older copies). Ask only if there are several and the reviewer didn't say which.
 2. Call `change_list` with `review_copy_path` and the workspace (the review folder).
    - `engine_unavailable` → say the review engine isn't running on this computer, then follow the setup
      skill to find and fix the problem.
@@ -35,7 +35,8 @@ decisions so the checker learns from them.
    - What the reviewer decided: accepted, already fixed, overruled, "fine here" exceptions, untouched, and
      how many they added. Untouched notes stay on the change list but don't tune the rules.
    - Any `other_replies`: quote them, because they aren't on the change list.
-   - "Your overrules and additions were saved as draft cases for tuning."
+   - Only if they overruled a note or added one: "Your overrules and additions were saved as draft cases for
+     tuning."
 6. Show the change list text (`change_list`) so the reviewer can check it before sending it on.
 
 Never edit the change list's wording yourself unless the reviewer asks. Do not contact the designer or
