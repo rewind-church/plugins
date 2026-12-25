@@ -15,7 +15,9 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
+import unicodedata
 from pathlib import Path
 
 import yaml
@@ -27,6 +29,7 @@ def _submit_ext() -> set[str]:
 
 
 SUBMIT_EXT = _submit_ext()  # files the engine reads, plus ones it asks the sender to resend as PDF
+FINISHED = "Finished"  # Review/Finished: a reviewer moves a review copy here when they're done with it
 WORK_TTL_DAYS = 2  # unfinished working files (a review that never finished) are cleared after this
 
 
@@ -50,11 +53,38 @@ def now() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def is_link(p: Path) -> bool:
+    return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+
+
+_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
+
+
+def real_path(path: Path, top: Path) -> Path:
+    """The path with every part below top spelled as it is on disk. Claude may pass back "Niños", a curly quote or a
+    screenshot's narrow space in another form, which would look like a different file."""
+    same = lambda s: unicodedata.normalize("NFKC", s).translate(_QUOTES)
+    try:
+        parts, here = path.relative_to(top).parts, top
+    except ValueError:
+        return path
+    for part in parts:
+        try:
+            names = os.listdir(here)
+        except OSError:
+            names = [part]
+        found = [part] if part in names else [n for n in names if same(n) == same(part)]
+        here = here / (found[0] if len(found) == 1 else part)
+    return here
+
+
 def resolve_workspace(workspace: str = "", file_path: str = "") -> Path:
     if workspace:
         return Path(workspace).expanduser().resolve()
     if file_path:
         parent = Path(file_path).expanduser().resolve().parent
+        if parent.name == FINISHED and parent.parent.name.lower() == "review":
+            return parent.parent.parent
         if parent.name.lower() in ("submissions", "review"):
             return parent.parent
         return parent
@@ -135,7 +165,7 @@ class Store:
         return default
 
     def _write(self, path: Path, data):
-        tmp = path.with_suffix(path.suffix + f".{os.getpid()}.tmp")
+        tmp = path.with_suffix(path.suffix + f".{os.getpid()}-{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         for attempt in range(5):  # OneDrive or antivirus can hold a file for a moment
             try:
@@ -224,14 +254,13 @@ class Store:
         for _, p in sorted(candidates):
             if self._was_handled(p, log):
                 continue
-            key = self.open_key(self.default_submission_key(p), log)
-            prior = log["submissions"].get(key, {})
-            out.append({
-                "file_path": str(p),
-                "suggested_key": key,
-                "next_round": len(prior.get("rounds", [])) + 1,
-            })
+            out.append(self._pending_item(p, log))
         return out
+
+    def _pending_item(self, p: Path, log: dict) -> dict:
+        key = self.open_key(self.default_submission_key(p), log)
+        prior = log["submissions"].get(key, {})
+        return {"file_path": str(p), "suggested_key": key, "next_round": len(prior.get("rounds", [])) + 1}
 
     def default_submission_key(self, path: Path) -> str:
         # Keep existing root-level revision chains. Independent folders may reuse the same filename.
@@ -273,7 +302,7 @@ class Store:
 
     def finish_round(self, key: str, file_path: Path, round_no: int, findings_file: str, route: str,
                      review_copy: str | None, sender: str | None, title: str = "", call_id: str = "",
-                     email_id: str | None = None, *, prepared_fingerprint: str):
+                     email_id: str | None = None, *, prepared_fingerprint: str, content: str = ""):
         log = self.log()
         sub = log["submissions"].setdefault(key, {"rounds": [], "status": "received"})
         if title:
@@ -286,9 +315,29 @@ class Store:
             **({"email": {"id": email_id, "status": "awaiting_confirmation"}} if email_id else {}),
         })
         sub["status"] = "in review" if route == "review" else "feedback awaiting confirmation"
-        log["files"][prepared_fingerprint] = {"key": key, "round": round_no, "at": now()}
+        log["files"][prepared_fingerprint] = {"key": key, "round": round_no, "at": now(), "file": str(file_path),
+                                              "content": content}
         if review_copy:
             log["review_copies"][Path(review_copy).name] = {"key": key, "round": round_no, "findings": findings_file}
+        self.save_log(log)
+
+    def review_copy_entry(self, name: str, log: dict | None = None) -> dict | None:
+        """The record for a review copy, also when it was saved under a longer name: "... AB", OneDrive's
+        "...-DESKTOP123" or "... (1)". Never picks between two pieces."""
+        copies = (log or self.log())["review_copies"]
+        if name in copies:
+            return copies[name]
+        same = lambda s: unicodedata.normalize("NFKC", s).casefold()
+        stem = same(Path(name).stem)
+        matches = [v for k, v in copies.items() if Path(k).suffix.lower() == Path(name).suffix.lower() and re.match(re.escape(same(Path(k).stem)) + r"($|[ \-_(])", stem)]
+        if len(matches) > 1:
+            raise ValueError("Several review copies match this filename. Use the original review copy name.")
+        return matches[0] if matches else None
+
+    def mark_listed(self, name: str, content: str):
+        """Which version of a finished review copy already has its change list."""
+        log = self.log()
+        log.setdefault("listed", {})[name] = content
         self.save_log(log)
 
     def mark_approved(self, key: str):
