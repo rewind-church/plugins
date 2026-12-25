@@ -408,3 +408,28 @@ def test_a_semicolon_fix_never_types_back_a_mistake():
 def test_a_semicolon_fix_is_kept_when_the_references_are_right():
     note, _ = _semicolon_note("We are all in need of grace (Romans 3:23, Isaiah 59:2).")
     assert note["fix"] == "Romans 3:23; Isaiah 59:2"
+
+
+def _finding(n, rule, quote, fix, message):
+    return {"id": f"RP-{n}", "rule_id": rule, "segment_id": 0, "quote": quote, "fix": fix, "message": message}
+
+
+def test_two_notes_on_the_same_words_both_reach_the_change_list():
+    """The second one used to disappear when only one of them had a correction."""
+    from copyreview.review_copy import build_change_list
+
+    typo = _finding(1, "EML-1", "help@maplegrove.org", "help@maplegrove.com", "Use .com.")
+    ending = _finding(2, "EML-2", "help@maplegrove.org", None, "Don't end a sentence with an email address.")
+    for order in ([typo, ending], [ending, typo]):
+        cl = build_change_list(order, {}, [])
+        assert len(cl["items"]) == 2 and not cl["conflicts"], cl
+
+
+def test_a_repeated_note_is_listed_once_and_two_fixes_still_conflict():
+    from copyreview.review_copy import build_change_list
+
+    note = _finding(1, "ACR-1", "YTH", None, "Spell it out.")
+    assert len(build_change_list([note, {**note, "id": "RP-2"}], {}, [])["items"]) == 1
+    fixes = [note, _finding(2, "SPL-1", "YTH", "Youth", "m"), _finding(3, "SPL-2", "YTH", "Student", "m")]
+    cl = build_change_list(fixes, {}, [])
+    assert len(cl["conflicts"]) == 1 and len(cl["items"]) == 2

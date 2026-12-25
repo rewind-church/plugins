@@ -481,17 +481,22 @@ def build_change_list(findings: list[dict], decisions: dict, misses: list[dict],
     items.sort(key=lambda i: i["order"])
     merged, conflicts = [], []
     by_quote: dict[str, dict] = {}
+    said: set[tuple[str, str]] = set()
     for it in items:
         k = _norm(it["quote"]) if it["quote"] else None
         if k and k in by_quote:
             prev = by_quote[k]
             if prev["fix"] and it["fix"] and _norm(prev["fix"]) != _norm(it["fix"]):
                 conflicts.append({"quote": it["quote"], "options": [prev["text"], it["text"]]})
-            elif it["source"] == "reviewer" and it["text"] != prev["text"]:
+            elif (k, it["text"]) not in said:  # a second note on the same words still counts; only a repeat doesn't
+                said.add((k, it["text"]))
                 merged.append(it)
+                if it["fix"] and not prev["fix"]:
+                    by_quote[k] = it  # a later, different fix for these words conflicts with this one
             continue
         if k:
             by_quote[k] = it
+            said.add((k, it["text"]))
         merged.append(it)
     return {"items": merged, "conflicts": conflicts}
 
