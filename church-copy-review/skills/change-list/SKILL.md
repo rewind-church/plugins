@@ -19,8 +19,8 @@ decisions so the checker learns from them.
    - `engine_unavailable` → say the review engine isn't running on this computer, then follow the setup
      skill to find and fix the problem.
    - An error saying it isn't a review copy → say so in one line; the file has to be one this plugin made.
-3. If the result has `status: "needs_classification"`, read each reply in `replies` against its comment and
-   quote, and decide what the reviewer meant: `overrule` (the comment was wrong), `exception` (the rule is
+3. If the result has `status: "needs_classification"`, read each reply in `replies` against its comment,
+   quote and `earlier_replies` ("Disagree" after "Leave it" means the note was right), and decide what the reviewer meant: `overrule` (the comment was wrong), `exception` (the rule is
    right in general but this piece is a deliberate exception: "it's the event's name", "the brand uses caps
    here"), `accept` (agrees), `change` (wants a change but gives their own instruction, or asks for
    something else to be changed or checked), or `note` (needs nothing done, such as "thanks").

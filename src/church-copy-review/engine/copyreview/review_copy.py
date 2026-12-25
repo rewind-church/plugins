@@ -340,6 +340,7 @@ def _pdf_annots(path: Path):
                 "author": info.get("title", ""),
                 "text": (info.get("content") or "").strip(),
                 "state": state,
+                "type": a.type[1],
                 "anchor": page.get_textbox(a.rect).strip() if a.type[1] != "Text" else "",
                 "page": page.number + 1,
             })
@@ -347,6 +348,11 @@ def _pdf_annots(path: Path):
 
 
 CLOSED = ("overruled", "exception")
+# Review statuses from Acrobat's menu, and what each one says about a note. "None" clears an earlier status;
+# the check mark (Marked) is a private reminder.
+STATUSES = {"Accepted": "accept", "Completed": "accept", "Rejected": "overrule", "Cancelled": "overrule",
+            "None": None, "Marked": None, "Unmarked": None}
+MARKUP = ("Highlight", "Underline", "Squiggly", "StrikeOut")
 
 
 def _thread(item, parents: dict):
@@ -365,6 +371,7 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
     - accepted_fixed: the quoted text was changed
     - overruled: the reviewer said the note is wrong
     - exception: the rule is right in general, but not for this piece ("Fine here")
+    - disputed: reviewers disagree, so a person decides before the list goes out
     - accepted_silent: no sign either way. It stays on the change list, but doesn't count for or against the
       rule's record: only explicit decisions tune the rules.
 
@@ -375,26 +382,47 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
     misses, unclear, changes, other = [], [], {}, []  # changes: {finding: [each reviewer's own instruction]}
     verdicts = {k: str(v).strip().lower() for k, v in (verdicts or {}).items()}
 
-    def reply(reply_id: str, fid: str, text: str, rejected: bool = False):
+    said: dict[str, dict] = {fid: {} for fid in by_id}  # {finding: {reviewer: their latest verdict}}
+    status: dict[str, dict] = {fid: {} for fid in by_id}  # the same, from Acrobat's status menu
+    replies: dict[str, list] = {fid: [] for fid in by_id}
+
+    def reply(reply_id: str, fid: str, text: str, author: str):
         f = by_id.get(fid)
         if not f:
             return
-        v = "overrule" if rejected else (verdicts.get(reply_id) or classify_reply(text))
+        earlier = list(replies[fid])
+        replies[fid].append({"author": author, "reply": text})
+        # "No" means the note is wrong only when it answers the note. After another reply, it may answer that.
+        v = verdicts.get(reply_id) or (None if earlier else classify_reply(text))
         if v not in VERDICTS:
             unclear.append({"reply_id": reply_id, "finding": fid, "rule_id": f["rule_id"], "quote": f["quote"],
-                            "comment": f["message"], "reply": text})
+                            "comment": f["message"], "earlier_replies": earlier, "reply": text})
             return
-        if v == "overrule":
-            decisions[fid] = "overruled"
-        elif v == "exception":
-            decisions[fid] = "exception"
-        elif v in ("accept", "change"):
-            if decisions[fid] not in CLOSED:
-                decisions[fid] = "accepted"
-            if v == "change":
-                changes.setdefault(fid, []).append(text)
-        else:
+        if v == "note":
             other.append({"quote": f["quote"], "reply": text})
+            return
+        who = author or reply_id
+        said[fid][who] = v
+        if v == "change":
+            changes.setdefault(fid, []).append((who, text))
+        elif v in ("overrule", "exception"):  # a later "no" takes back the same reviewer's earlier instruction
+            changes[fid] = [c for c in changes.get(fid, []) if c[0] != who]
+
+    def settle():
+        """Turn what the reviewers said about each note into one decision."""
+        for fid in by_id:
+            votes = set({**status[fid], **said[fid]}.values())  # words win over a status from the same person
+            no, yes = votes & {"overrule", "exception"}, votes & {"accept", "change"}
+            if no and yes:
+                decisions[fid] = "disputed"
+            elif no:
+                decisions[fid] = "overruled" if "overrule" in no else "exception"
+            elif yes:
+                decisions[fid] = "accepted"
+        for fid in list(changes):
+            changes[fid] = [text for _, text in changes[fid]]
+            if not changes[fid]:
+                del changes[fid]
 
     def added(root, comment: dict, thread: dict):
         """A reviewer's own comment. A reply to it stays with it."""
@@ -415,11 +443,12 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
         for c in comments.values():
             root = _thread(c["id"], parents)
             if root in ours and c["id"] != root and c["author"] != AUTHOR and c["text"]:
-                reply(f"c{c['id']}", ours[root], c["text"])
+                reply(f"c{c['id']}", ours[root], c["text"], c["author"])
+        settle()
         found_ids = set(ours.values())
         for cid, fid in ours.items():
             f = by_id.get(fid)
-            if not f or decisions[fid] in CLOSED:
+            if not f or decisions[fid] in (*CLOSED, "disputed"):
                 continue
             anchor = comments[cid]["anchor"]
             where = anchor if (f.get("anchored") and anchor.strip()) else doc_text
@@ -428,7 +457,7 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
             elif comments[cid]["done"] and decisions[fid] == "accepted_silent":
                 decisions[fid] = "accepted"  # marked resolved in Word
         for fid, f in by_id.items():
-            if fid not in found_ids and decisions[fid] not in CLOSED:
+            if fid not in found_ids and decisions[fid] not in (*CLOSED, "disputed"):
                 if f["quote"] and _exact(f["quote"]) not in _exact(doc_text):
                     decisions[fid] = "accepted_fixed"
         notes = {c["id"] for c in comments.values() if c["author"] == AUTHOR and not TAG.search(c["text"])}
@@ -450,24 +479,48 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
         notes = {a["xref"] for a in annots if a["author"] == AUTHOR and not TAG.search(a["text"])}
         by_xref = {a["xref"]: a for a in annots}
         parents = {a["xref"]: a["irt"] if a["irt"] in by_xref else None for a in annots}
-        thread = {}
-        for a in sorted(annots, key=lambda a: bool(parents[a["xref"]])):  # comments before their replies
+        is_status = lambda a: a["state"] in STATUSES and parents[a["xref"]] is not None
+
+        def depth(a) -> int:
+            n, seen, x = 0, set(), parents[a["xref"]]
+            while x and x not in seen:
+                n, x = n + 1, parents[seen.add(x) or x]
+            return n
+
+        thread, struck = {}, {}
+        for a in annots:  # Acrobat's Replace Text: a caret with the new words, and the crossed-out words grouped to it
+            parent = by_xref.get(parents[a["xref"]])
+            if a["type"] == "StrikeOut" and not a["text"] and parent and parent["type"] == "Caret":
+                struck[parent["xref"]] = a["anchor"]
+        for a in sorted(annots, key=depth):  # comments before their replies, and each status before the one replacing it
             root = _thread(a["xref"], parents)
-            if a["state"] and a["irt"] not in ours:
-                continue  # a status set on another reviewer's comment, not on a note
-            if root in ours and a["xref"] != root:
-                fid = ours[root]
-                if a["state"] in ("Rejected", "Cancelled"):  # a status set in Acrobat ("Rejected set by Ann")
-                    reply(f"a{a['xref']}", fid, a["text"], rejected=True)
-                elif a["state"] in ("Accepted", "Completed"):
-                    if decisions.get(fid) == "accepted_silent":
-                        decisions[fid] = "accepted"
-                elif a["text"]:
-                    reply(f"a{a['xref']}", fid, a["text"])
-            elif a["author"] != AUTHOR and a["text"]:
+            if a["author"] == AUTHOR:
+                continue
+            if is_status(a):
+                at = by_xref[parents[a["xref"]]]
+                while is_status(at) and at is not a:  # Acrobat adds a new status under that person's last one
+                    at = by_xref[parents[at["xref"]]]
+                fid = ours.get(at["xref"])
+                if fid in status and a["state"] not in ("Marked", "Unmarked"):
+                    status[fid].pop(a["author"], None)
+                    if STATUSES[a["state"]]:
+                        status[fid][a["author"]] = STATUSES[a["state"]]
+            elif root in ours:
+                if a["text"]:
+                    reply(f"a{a['xref']}", ours[root], a["text"], a["author"])
+            elif a["text"] or (a["type"] in MARKUP and root == a["xref"]):
                 quote = "" if root in notes else by_xref[root]["anchor"]
+                comment = a["text"]
+                if a["xref"] in struck:
+                    quote, comment = struck[a["xref"]], f"Replace with “{a['text']}”"
+                elif not comment and a["type"] == "StrikeOut":
+                    comment = "Crossed out by the reviewer. Delete it"
+                elif not comment:  # marked, with no word about why
+                    other.append({"quote": quote, "reply": f"({a['type'].lower()} on page {a['page']}, with no comment)"})
+                    continue
                 added(a["xref"] if root in notes else root,
-                      {"quote": quote, "comment": a["text"], "author": a["author"], "page": a["page"]}, thread)
+                      {"quote": quote, "comment": comment, "author": a["author"], "page": a["page"]}, thread)
+        settle()
     return {"decisions": decisions, "misses": misses, "unclear": unclear, "changes": changes, "other": other}
 
 
@@ -503,24 +556,35 @@ def build_change_list(findings: list[dict], decisions: dict, misses: list[dict],
         c = conflicts.setdefault(key, {"quote": quote, "where": where, "options": []})
         c["options"] += [o for o in options if o not in c["options"]]
 
+    def unmarked(item: dict, here: str):
+        """The last marked note speaks for the places that weren't marked. Settling that one doesn't settle them."""
+        if item["more"]:
+            n = item["more"]
+            items.append({**item, "more": 0, "source": "unmarked", "text":
+                          f"“{item['quote']}”: {here}, but {n} more like this {'was' if n == 1 else 'were'}n't marked. "
+                          "Check whether they need the change"})
+
+    decided = lambda f: decisions.get(f["id"], "accepted")
+    wanted = {f["rule_id"] for f in findings if decided(f) not in CLOSED}
     for f in findings:
-        d = decisions.get(f["id"], "accepted")
+        d = decided(f)
         more = MORE.search(f["message"])
         item = {"order": (f.get("page") or 0, f["segment_id"]), "where": gate.location(f), "quote": f["quote"],
                 "fix": None, "source": "reviewer", "more": int(more.group(1)) if more else 0}
         own = [f"At “{f['quote']}”: {t}" for t in dict.fromkeys((changes or {}).get(f["id"], []))]
-        if own and d in CLOSED:  # one reviewer turned the note down and another wants a change
-            conflict((f["id"],), f["quote"], item["where"], f"Leave “{f['quote']}” as it is.", *own)
+        line = gate.fix_line({**f, "message": MORE.sub("", f["message"]), "page": None, "section": None})
+        if d == "disputed":  # one reviewer turned the note down and another agrees with it or wants a change
+            conflict((f["id"],), f["quote"], item["where"], f"Leave “{f['quote']}” as it is.", *(own or [line]))
+            unmarked(item, "still to be decided here")
         elif own:
             items.append({**item, "text": own[0]})
             if len(own) > 1:
                 conflict((f["id"],), f["quote"], item["where"], *own)
         elif d == "accepted_fixed" and not include_fixed:
-            if more:  # this one is fixed, but the places without a note aren't
-                items.append({**item, "more": 0, "source": "engine", "text":
-                              f"“{f['quote']}”: fixed in the review copy. {more.group(1)} more like this still need the change"})
-        elif d not in CLOSED:
-            line = gate.fix_line({**f, "message": MORE.sub("", f["message"]), "page": None, "section": None})
+            unmarked(item, "fixed in the review copy")
+        elif d == "exception" or (d == "overruled" and f["rule_id"] in wanted):
+            unmarked(item, "fine here")
+        elif d != "overruled":
             items.append({**item, "fix": f.get("fix"), "text": line, "source": "engine"})
     for i, m in enumerate(misses):
         text = f"At “{m['quote']}”: {m['comment']}" if m.get("quote") else m["comment"]
@@ -532,13 +596,15 @@ def build_change_list(findings: list[dict], decisions: dict, misses: list[dict],
     merged: list[dict] = []
     said: dict[tuple, dict] = {}  # the same note again: one line that names every place
     fixes: dict[tuple, dict] = {}  # two corrections for the same words in the same place: a conflict
-    for it in items:
+    items, unplaced = [], items
+    for it in unplaced:
         it["places"] = [(it["order"], it["where"])]
         k = _norm(it["quote"]) if it["quote"] else None
         if k and it["fix"]:
             first = fixes.setdefault((k, it["where"]), it)
             if _exact(first["fix"]) != _exact(it["fix"]):
                 conflict((k, it["where"]), it["quote"], it["where"], first["text"], it["text"])
+                unmarked(it, "two corrections here")
                 continue
         same = said.setdefault((k, it["text"], it["source"]), it) if k else it
         if same is it:
@@ -546,6 +612,8 @@ def build_change_list(findings: list[dict], decisions: dict, misses: list[dict],
         else:
             same["places"] += [p for p in it["places"] if p not in same["places"]]
             same["more"] += it["more"]
+    for it in items:  # added by unmarked() above
+        merged.append({**it, "places": [(it["order"], it["where"])]})
     for it in merged:
         it["where"] = _places([where for _, where in it.pop("places")], it.pop("more"))
     return {"items": merged, "conflicts": list(conflicts.values())}

@@ -363,7 +363,7 @@ def test_exceptions_and_silence_dont_count_against_a_rule(ws):
     copy = Path(out["review_copy"])
     word_thread(copy, {f"[{tims[0]['id']} ": "Fine here"}, resolved={f"[{tims[1]['id']} "})
     cl = core.change_list(str(copy), str(ws))
-    assert cl["decisions"] == {"accepted": 1, "accepted_fixed": 0, "overruled": 0, "exception": 1, "unreviewed": 1}
+    assert cl["decisions"] == {"accepted": 1, "accepted_fixed": 0, "overruled": 0, "exception": 1, "disputed": 0, "unreviewed": 1}
     assert "6:30PM" not in cl["change_list"] and "7:00PM" in cl["change_list"] and "8:00 PM" in cl["change_list"]
     row = next(r for r in core.rule_stats(str(ws))["rules"] if r["rule_id"] == "TIM-1")
     assert (row["accepted"], row["overruled"], row["exceptions"], row["unreviewed"]) == (1, 0, 1, 1)
@@ -498,7 +498,7 @@ def test_collapsed_repeats_are_counted_on_the_change_list(fix):
     assert "The same applies" not in change_list_text("Card", cl)
     # fixing the last marked place in the review copy doesn't hide the unmarked ones
     fixed = build_change_list(kept, {"RP-3": "accepted_fixed"}, [])
-    assert any("4 more like this still need the change" in i["text"] for i in fixed["items"])
+    assert any("4 more like this weren't marked" in i["text"] for i in fixed["items"])
 
 
 def test_reviewers_own_instructions_are_never_dropped():
@@ -507,7 +507,7 @@ def test_reviewers_own_instructions_are_never_dropped():
     note = _finding(1, "TIM-1", "6pm", "6:00pm", "m", page=1)
     two = build_change_list([note], {"RP-1": "accepted"}, [], {"RP-1": ["Make it 7pm", "Make it 8pm"]})
     assert two["conflicts"][0]["options"] == ["At “6pm”: Make it 7pm", "At “6pm”: Make it 8pm"]
-    split = build_change_list([note], {"RP-1": "overruled"}, [], {"RP-1": ["Make it 7pm"]})
+    split = build_change_list([note], {"RP-1": "disputed"}, [], {"RP-1": ["Make it 7pm"]})
     assert split["conflicts"][0]["options"] == ["Leave “6pm” as it is.", "At “6pm”: Make it 7pm"]
     edited = build_change_list([note], {"RP-1": "accepted_fixed"}, [], {"RP-1": ["Also bold this"]})
     assert [i["text"] for i in edited["items"]] == ["At “6pm”: Also bold this"]
@@ -582,6 +582,8 @@ def test_pdf_threads_keep_every_reviewers_words(tmp_path):
     path = tmp_path / "copy.pdf"
     doc.save(str(path))
     note = _finding(1, "LOC-1", "Room 4", None, "Check the room.")
+    assert [u["earlier_replies"] for u in read_decisions(path, [note])["unclear"]] == [
+        [], [{"author": "Ann", "reply": "Make it Room 5"}]]
     got = read_decisions(path, [note], {f"a{ann}": "change", f"a{nested}": "change"})
     assert got["changes"] == {"RP-1": ["Make it Room 5", "Room 6, actually"]} and not got["unclear"]
     assert [(m["comment"], m["replies"]) for m in got["misses"]] == [("Wrong building", ["It is Building C"])]
@@ -632,3 +634,103 @@ def test_word_sections_are_named_and_an_exact_repeat_is_not_another_place():
     schedule = {**_finding(2, "SPL-1", "Roamns", "Romans", "m", segment=7), "section": "Schedule"}
     cl = build_change_list([welcome, {**welcome, "id": "RP-3"}, schedule], {}, [])
     assert [i["where"] for i in cl["items"]] == ["Welcome; Schedule"]
+
+
+@pytest.mark.parametrize("decision", ["exception", "overruled", "disputed", "accepted_fixed"])
+def test_settling_the_last_marked_repeat_does_not_hide_the_unmarked_ones(decision):
+    from copyreview import checks
+    from copyreview.review_copy import build_change_list
+
+    raw = [_finding(n, "ACR-1", "YTH", "Youth", "Spell it out.", page=n, segment=n) for n in range(1, 8)]
+    kept = checks.collapse_repeats(raw)
+    cl = build_change_list(kept, {"RP-3": decision}, [])
+    assert sum("4 more like this weren't marked" in i["text"] for i in cl["items"]) == 1
+    other = _finding(9, "SPL-1", "YTH", "Student", "m", page=3, segment=3)
+    clash = build_change_list([other, *kept], {}, [])
+    assert len(clash["conflicts"]) == 1 and any("4 more like this" in i["text"] for i in clash["items"])
+    # nothing to chase when the reviewers turned the whole rule down
+    assert build_change_list(kept, {f"RP-{n}": "overruled" for n in (1, 2, 3)}, [])["items"] == []
+
+
+def test_a_short_reply_to_a_colleague_is_not_read_as_a_verdict_on_the_note(tmp_path):
+    from copyreview.review_copy import AUTHOR, build_change_list, read_decisions
+
+    note = _finding(1, "TIM-1", "Room 4", "Room 5", "Check the room.")
+    path = _reviewed_docx(tmp_path, [(1, AUTHOR, "Check the room. [RP-1 TIM-1]", None),
+                                     (2, "Ann", "Leave this one, I think", 1), (3, "Bob", "No", 1)])
+    asked = read_decisions(path, [note])["unclear"]
+    assert [u["reply"] for u in asked] == ["Leave this one, I think", "No"]
+    assert asked[1]["earlier_replies"] == [{"author": "Ann", "reply": "Leave this one, I think"}]
+    got = read_decisions(path, [note], {"c2": "overrule", "c3": "accept"})
+    assert got["decisions"] == {"RP-1": "disputed"}
+    cl = build_change_list([note], got["decisions"], [], got["changes"])
+    assert cl["conflicts"][0]["options"] == ["Leave “Room 4” as it is.", "Change “Room 4” to “Room 5”."]
+    # one person changing their mind isn't a dispute
+    alone = _reviewed_docx(tmp_path, [(1, AUTHOR, "Check. [RP-1 TIM-1]", None), (2, "Ann", "Say Room 6", 1),
+                                      (3, "Ann", "Never mind", 1)])
+    got = read_decisions(alone, [note], {"c2": "change", "c3": "overrule"})
+    assert got["decisions"] == {"RP-1": "overruled"} and not got["changes"]
+
+
+def _reviewed_pdf(tmp_path, build):
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Room 4")
+
+    def add(author, text="", parent=None, state=None, kind="Text"):
+        if kind == "Text":
+            a = page.add_text_annot((300, 300), text)
+        elif kind == "Caret":
+            a = page.add_caret_annot((300, 300))
+        else:
+            a = {"StrikeOut": page.add_strikeout_annot, "Highlight": page.add_highlight_annot}[kind](
+                page.search_for("Room 4"))
+        a.set_info(title=author, content=text)
+        a.update()
+        if parent:
+            a.set_irt_xref(parent)
+        if state:
+            doc.xref_set_key(a.xref, "State", f"({state})")
+        return a.xref
+
+    build(add)
+    path = tmp_path / "copy.pdf"
+    doc.save(str(path))
+    return path
+
+
+@pytest.mark.parametrize("states, decision", [
+    (["Rejected", "Accepted"], "accepted"), (["Accepted", "Rejected"], "overruled"),
+    (["Rejected", "None"], "accepted_silent"), (["Accepted", "Marked"], "accepted"), (["Cancelled"], "overruled")])
+@pytest.mark.parametrize("chained", [True, False])
+def test_the_latest_acrobat_status_counts(tmp_path, states, decision, chained):
+    from copyreview.review_copy import AUTHOR, read_decisions
+
+    def build(add):
+        at = note = add(AUTHOR, "Check the room. [RP-1 LOC-1]")
+        for s in states:
+            last = add("Ann", f"{s} set by Ann", at, s)
+            at = last if chained else note
+
+    got = read_decisions(_reviewed_pdf(tmp_path, build), [_finding(1, "LOC-1", "Room 4", None, "Check the room.")])
+    assert got["decisions"] == {"RP-1": decision} and not got["unclear"] and not got["misses"]
+
+
+def test_pdf_markup_without_typed_words_is_not_lost(tmp_path):
+    from copyreview.review_copy import AUTHOR, build_change_list, change_list_text, read_decisions
+
+    def build(add):
+        add(AUTHOR, "", kind="Highlight")
+        add("Ann", kind="StrikeOut")
+        add("Ann", kind="StrikeOut", parent=add("Ann", "Room 5", kind="Caret"))
+        add("Ann", kind="Highlight")
+        add("Ann", "Wrong building", state="Unmarked")
+
+    got = read_decisions(_reviewed_pdf(tmp_path, build), [])
+    text = change_list_text("Card", build_change_list([], {}, got["misses"]))
+    assert "At “Room 4”: Crossed out by the reviewer. Delete it (page 1)." in text
+    assert "At “Room 4”: Replace with “Room 5” (page 1)." in text
+    assert "Wrong building (page 1)." in text
+    assert [o["reply"] for o in got["other"]] == ["(highlight on page 1, with no comment)"]

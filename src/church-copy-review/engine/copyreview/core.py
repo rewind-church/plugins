@@ -12,7 +12,7 @@ MAX_MODEL_CASES = 3
 # How each reviewer decision counts in a rule's record. Untouched notes and exceptions don't count for or
 # against precision; they're kept so the record shows how much went unreviewed.
 BUCKETS = {"accepted": "accepted", "accepted_fixed": "accepted", "overruled": "overruled",
-           "exception": "exception", "accepted_silent": "unreviewed"}
+           "exception": "exception", "accepted_silent": "unreviewed", "disputed": "unreviewed"}
 # Made-up pieces with mistakes left in, for trying the reviewer before real documents (Maple Grove Church).
 SAMPLES = Path(__file__).resolve().parents[1] / "data" / "samples"
 SAMPLE_FOLDER = "Sample reviews"
@@ -411,9 +411,11 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
         return {
             "status": "needs_classification",
             "replies": result["unclear"],
-            "instructions": "Classify each reviewer reply by what the reviewer meant, then call change_list again "
+            "instructions": "Classify each reviewer reply by what the reviewer meant (earlier_replies shows what it may "
+                            "be answering), then call change_list again "
                             "with reply_verdicts {reply_id: verdict}. Verdicts: overrule (the checker was wrong "
-                            "or the text should stay), accept (agrees with the comment), change (agrees something "
+                            "or the text should stay), exception (right in general, but fine in this piece), accept (agrees "
+                            "with the comment), change (agrees something "
                             "should change but gives their own instruction, or asks for something else to be changed or "
                             "checked), note (needs nothing done, such as thanks). Nothing has "
                             "been written or recorded yet.",
@@ -473,7 +475,7 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
         "scorecard": data.get("scorecard"),
         "conflicts": cl["conflicts"],
         "decisions": {**{k: sum(1 for v in decisions.values() if v == k)
-                         for k in ("accepted", "accepted_fixed", "overruled", "exception")},
+                         for k in ("accepted", "accepted_fixed", "overruled", "exception", "disputed")},
                       "unreviewed": sum(1 for v in decisions.values() if v == "accepted_silent")},
         "reviewer_added": len(misses),
         "other_replies": result["other"],
