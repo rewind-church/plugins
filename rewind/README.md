@@ -1,6 +1,6 @@
 # Rewind for Claude
 
-Search your church's recorded teaching, read original context, and prepare a message with cited sources. Version 0.6.4 connects through browser sign-in with OAuth and selects Rewind's ten-tool MCP App catalog. The connection cannot create, edit, or delete sermon content. It saves selected source clips to your private Rewind history only when you ask.
+Search your church's recorded teaching, read original context, and prepare a message with cited sources. Version 0.6.5 connects through browser sign-in with OAuth and selects Rewind's ten-tool MCP App catalog. The connection cannot create, edit, or delete sermon content. It saves selected source clips to your private Rewind history only when you ask.
 
 ## Connect and install
 
