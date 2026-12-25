@@ -677,16 +677,16 @@ def _reviewed_pdf(tmp_path, build):
 
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((72, 72), "Room 4")
+    page.insert_text((72, 72), ["Doors open in Room 4 for everyone who", "would like dinner. Bring a friend."])
 
-    def add(author, text="", parent=None, state=None, kind="Text"):
+    def add(author, text="", parent=None, state=None, kind="Text", words="Room 4"):
         if kind == "Text":
             a = page.add_text_annot((300, 300), text)
         elif kind == "Caret":
             a = page.add_caret_annot((300, 300))
         else:
             a = {"StrikeOut": page.add_strikeout_annot, "Highlight": page.add_highlight_annot}[kind](
-                page.search_for("Room 4"))
+                page.search_for(words))
         a.set_info(title=author, content=text)
         a.update()
         if parent:
@@ -727,10 +727,35 @@ def test_pdf_markup_without_typed_words_is_not_lost(tmp_path):
         add("Ann", kind="StrikeOut", parent=add("Ann", "Room 5", kind="Caret"))
         add("Ann", kind="Highlight")
         add("Ann", "Wrong building", state="Unmarked")
+        add("Ann", kind="StrikeOut", words="for everyone who would like dinner")
+        add("Ann", kind="StrikeOut", words="Doors", parent=add("Ann", kind="Caret"))
+        add("Bob", "Add a map", parent=add(AUTHOR, "Scorecard. Fine."), state="Unmarked")
 
     got = read_decisions(_reviewed_pdf(tmp_path, build), [])
     text = change_list_text("Card", build_change_list([], {}, got["misses"]))
     assert "At “Room 4”: Crossed out by the reviewer. Delete it (page 1)." in text
     assert "At “Room 4”: Replace with “Room 5” (page 1)." in text
-    assert "Wrong building (page 1)." in text
+    assert "Wrong building (page 1)." in text and "Add a map (page 1)." in text
+    assert "At “for everyone who would like dinner”: Crossed out" in text and "At “Doors”: Crossed out" in text
+    assert "Bring" not in text
     assert [o["reply"] for o in got["other"]] == ["(highlight on page 1, with no comment)"]
+
+
+def test_statuses_that_reply_to_each_other_in_a_loop_are_ignored(tmp_path):
+    """A damaged PDF can hold a loop. This used to hang."""
+    import pymupdf
+
+    from copyreview.review_copy import read_decisions
+
+    refs = []
+
+    def build(add):
+        refs.extend(add("Ann", "Accepted set by Ann", state="Accepted") for _ in range(3))
+
+    path = _reviewed_pdf(tmp_path, build)
+    doc = pymupdf.open(str(path))
+    for a, b in ((0, 1), (1, 2), (2, 1)):
+        doc.xref_set_key(refs[a], "IRT", f"{refs[b]} 0 R")
+    doc.save(str(tmp_path / "loop.pdf"))
+    got = read_decisions(tmp_path / "loop.pdf", [_finding(1, "LOC-1", "Room 4", None, "Check the room.")])
+    assert got["decisions"] == {"RP-1": "accepted_silent"} and not got["misses"]

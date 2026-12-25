@@ -317,6 +317,16 @@ def _docx_comments(path: Path):
     return comments, "".join(doc_text)
 
 
+def _marked_text(annot, chars: list) -> str:
+    """Exactly the characters under a highlight or strikeout. Its rectangle would also take in nearby lines."""
+    points = annot.vertices or []
+    parts = []
+    for i in range(0, len(points) - 3, 4):  # one box per line of text
+        xs, ys = [x for x, _ in points[i:i + 4]], [y for _, y in points[i:i + 4]]
+        parts.append("".join(c for c, x, y in chars if min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys)))
+    return " ".join(" ".join(parts).split())
+
+
 def _pdf_annots(path: Path):
     import pymupdf
 
@@ -324,6 +334,9 @@ def _pdf_annots(path: Path):
     annots, text = [], []
     for page in doc:
         text.append(page.get_text())
+        chars = [(c["c"], (c["bbox"][0] + c["bbox"][2]) / 2, (c["bbox"][1] + c["bbox"][3]) / 2)
+                 for block in page.get_text("rawdict")["blocks"] for line in block.get("lines", [])
+                 for span in line["spans"] for c in span["chars"]]
         for a in page.annots() or []:
             if a.type[1] == "Popup":
                 continue
@@ -341,7 +354,8 @@ def _pdf_annots(path: Path):
                 "text": (info.get("content") or "").strip(),
                 "state": state,
                 "type": a.type[1],
-                "anchor": page.get_textbox(a.rect).strip() if a.type[1] != "Text" else "",
+                "anchor": (_marked_text(a, chars) if a.type[1] in MARKUP else
+                           page.get_textbox(a.rect).strip() if a.type[1] not in ("Text", "Caret") else ""),
                 "page": page.number + 1,
             })
     return annots, " ".join(text)
@@ -479,7 +493,9 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
         notes = {a["xref"] for a in annots if a["author"] == AUTHOR and not TAG.search(a["text"])}
         by_xref = {a["xref"]: a for a in annots}
         parents = {a["xref"]: a["irt"] if a["irt"] in by_xref else None for a in annots}
-        is_status = lambda a: a["state"] in STATUSES and parents[a["xref"]] is not None
+        # Some apps put "Unmarked" on ordinary replies, so a check mark with words of its own is a reply.
+        is_status = lambda a: (a["state"] in STATUSES and parents[a["xref"]] is not None and not (
+            a["state"] in ("Marked", "Unmarked") and a["text"] and not a["text"].startswith(f"{a['state']} set by")))
 
         def depth(a) -> int:
             n, seen, x = 0, set(), parents[a["xref"]]
@@ -497,8 +513,9 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
             if a["author"] == AUTHOR:
                 continue
             if is_status(a):
-                at = by_xref[parents[a["xref"]]]
-                while is_status(at) and at is not a:  # Acrobat adds a new status under that person's last one
+                at, seen = by_xref[parents[a["xref"]]], set()
+                while is_status(at) and at["xref"] not in seen:  # Acrobat adds a new status under the last one
+                    seen.add(at["xref"])
                     at = by_xref[parents[at["xref"]]]
                 fid = ours.get(at["xref"])
                 if fid in status and a["state"] not in ("Marked", "Unmarked"):
@@ -508,13 +525,15 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
             elif root in ours:
                 if a["text"]:
                     reply(f"a{a['xref']}", ours[root], a["text"], a["author"])
-            elif a["text"] or (a["type"] in MARKUP and root == a["xref"]):
+            elif a["text"] or a["xref"] in struck or (a["type"] in MARKUP and root == a["xref"]):
                 quote = "" if root in notes else by_xref[root]["anchor"]
                 comment = a["text"]
                 if a["xref"] in struck:
-                    quote, comment = struck[a["xref"]], f"Replace with “{a['text']}”"
-                elif not comment and a["type"] == "StrikeOut":
-                    comment = "Crossed out by the reviewer. Delete it"
+                    quote = struck[a["xref"]]
+                    comment = f"Replace with “{comment}”" if comment else ""
+                if not comment and (a["type"] == "StrikeOut" or a["xref"] in struck):
+                    comment = ("Crossed out by the reviewer. Delete it" if quote else
+                               "Something is crossed out in the review copy. Delete it")
                 elif not comment:  # marked, with no word about why
                     other.append({"quote": quote, "reply": f"({a['type'].lower()} on page {a['page']}, with no comment)"})
                     continue
