@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -56,18 +57,25 @@ def is_link(p: Path) -> bool:
     return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
 
 
-def real_name(path: Path) -> Path:
-    """The path with its last part spelled as it is on disk. Claude may pass back "Niños" or a screenshot's
-    narrow space in another Unicode form, which would look like a different file."""
-    same = lambda s: unicodedata.normalize("NFKC", s)
+_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
+
+
+def real_path(path: Path, top: Path) -> Path:
+    """The path with every part below top spelled as it is on disk. Claude may pass back "Niños", a curly quote or a
+    screenshot's narrow space in another form, which would look like a different file."""
+    same = lambda s: unicodedata.normalize("NFKC", s).translate(_QUOTES)
     try:
-        names = os.listdir(path.parent)
-    except OSError:
+        parts, here = path.relative_to(top).parts, top
+    except ValueError:
         return path
-    if path.name in names:
-        return path
-    found = [n for n in names if same(n) == same(path.name)]
-    return path.with_name(found[0]) if len(found) == 1 else path
+    for part in parts:
+        try:
+            names = os.listdir(here)
+        except OSError:
+            names = [part]
+        found = [part] if part in names else [n for n in names if same(n) == same(part)]
+        here = here / (found[0] if len(found) == 1 else part)
+    return here
 
 
 def resolve_workspace(workspace: str = "", file_path: str = "") -> Path:
@@ -157,7 +165,7 @@ class Store:
         return default
 
     def _write(self, path: Path, data):
-        tmp = path.with_suffix(path.suffix + f".{os.getpid()}.tmp")
+        tmp = path.with_suffix(path.suffix + f".{os.getpid()}-{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         for attempt in range(5):  # OneDrive or antivirus can hold a file for a moment
             try:
@@ -321,7 +329,7 @@ class Store:
             return copies[name]
         same = lambda s: unicodedata.normalize("NFKC", s).casefold()
         stem = same(Path(name).stem)
-        matches = [v for k, v in copies.items() if re.match(re.escape(same(Path(k).stem)) + r"($|[ \-_(])", stem)]
+        matches = [v for k, v in copies.items() if Path(k).suffix.lower() == Path(name).suffix.lower() and re.match(re.escape(same(Path(k).stem)) + r"($|[ \-_(])", stem)]
         if len(matches) > 1:
             raise ValueError("Several review copies match this filename. Use the original review copy name.")
         return matches[0] if matches else None

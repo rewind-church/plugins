@@ -31,9 +31,15 @@ def ws(tmp_path, monkeypatch, docs):
     return tmp_path / "ws"
 
 
-def submit(ws, docs, name="Flyer.docx") -> Path:
-    src = next(f for f in docs.values() if f.suffix == Path(name).suffix)
-    return age(Path(shutil.copy(src, ws / "Submissions" / name)))
+def submit(ws, docs, name="Flyer.docx", text="") -> Path:
+    import docx
+
+    d = docx.Document(str(next(f for f in docs.values() if f.suffix == ".docx")))
+    d.add_paragraph(text or name)  # every piece is different
+    target = ws / "Submissions" / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    d.save(str(target))
+    return age(target)
 
 
 def review(ws, item) -> Path:
@@ -101,7 +107,7 @@ def test_a_file_that_keeps_failing_gets_a_note_but_stays_open_to_a_person(ws, do
         with pytest.raises(Exception):
             core.prepare(str(bad), str(ws))
     assert core.folder_check(str(ws))["needs_a_person"][0]["file"] == "Broken.docx"
-    assert "three times" in note(ws, "Broken.docx")
+    assert "several times" in note(ws, "Broken.docx")
     out = core.folder_check(str(ws))
     assert not out["needs_a_person"] and not out["to_review"]
     assert [p["file_path"] for p in core.pending(str(ws))["pending"]] == [str(bad)]
@@ -268,13 +274,109 @@ def test_finishing_an_old_round_leaves_the_newer_one_open(ws, docs):
 
 
 @pytest.mark.parametrize("disk,given", [("Nin\u0303os.docx", "Ni\u00f1os.docx"),
-                                        ("Shot 9.41\u202fAM.docx", "Shot 9.41 AM.docx")])
+                                        ("Shot 9.41\u202fAM.docx", "Shot 9.41 AM.docx"),
+                                        ("Pastor\u2019s letter.docx", "Pastor's letter.docx"),
+                                        ("Nin\u0303os/Flyer.docx", "Ni\u00f1os/Flyer.docx")])
 def test_a_name_claude_spells_differently_is_the_same_file(ws, docs, disk, given):
     submit(ws, docs, disk)
-    core.folder_check(str(ws))
+    item = Path(core.folder_check(str(ws))["to_review"][0]["file_path"])
+    assert item == ws / "Submissions" / disk
     prep = core.prepare(str(ws / "Submissions" / given), str(ws))
     core.finish(prep["doc_id"], str(ws), mode="direct")
     assert core.folder_check(str(ws))["status"] == "nothing_to_do"
+
+
+def test_reusing_an_archived_files_name_reviews_only_the_new_one(ws, docs):
+    reviewed(ws, docs, "Bulletin.docx")
+    (ws / "Submissions" / "Done").mkdir()
+    shutil.move(ws / "Submissions" / "Bulletin.docx", ws / "Submissions" / "Done" / "Bulletin.docx")
+    new = submit(ws, docs, "Bulletin.docx", "October")
+    assert [i["file_path"] for i in core.folder_check(str(ws))["to_review"]] == [str(new)]
+
+
+@pytest.mark.parametrize("where", ["settings.yaml", "rubric.yaml", "vale/House/TIM-1.yml"])
+def test_a_typing_mistake_anywhere_in_the_house_style_stops_the_run(ws, docs, where):
+    submit(ws, docs)
+    shutil.copytree(ROOT / "profiles" / "starter", ws / "House Style")
+    f = ws / "House Style" / where
+    f = f if f.exists() else next((ws / "House Style" / "vale" / "House").glob("*.yml"))
+    f.write_text(f.read_text(encoding="utf-8") + "\n  oops: [\n", encoding="utf-8")
+    with pytest.raises(Exception):
+        core.folder_check(str(ws))
+
+
+def test_a_file_that_never_gets_finished_is_reported_and_stops_filling_the_run(ws, docs, monkeypatch):
+    submit(ws, docs)
+    for _ in range(unattended.MAX_HANDED):
+        assert core.folder_check(str(ws))["to_review"]
+    assert "once a day" in unattended.STALLED and core.folder_check(str(ws))["needs_a_person"][0]["why"] == unattended.STALLED
+    assert core.folder_check(str(ws))["status"] == "nothing_to_do"
+    tomorrow = time.time() + 90000
+    monkeypatch.setattr(unattended.time, "time", lambda: tomorrow)
+    out = core.folder_check(str(ws))
+    assert len(out["to_review"]) == 1 and not out["needs_a_person"]
+
+
+def test_several_reviews_started_at_once_do_not_trip_over_each_other(ws, docs):
+    from concurrent.futures import ThreadPoolExecutor
+
+    for i in range(MAX_PER_RUN):
+        submit(ws, docs, f"Piece {i}.docx")
+    items = core.folder_check(str(ws))["to_review"]
+    with ThreadPoolExecutor(MAX_PER_RUN) as pool:
+        out = list(pool.map(lambda i: core.prepare(i["file_path"], str(ws)), items))
+    assert [o["status"] for o in out] == ["ready"] * MAX_PER_RUN
+    records = core.Store(ws)._read(core.Store(ws).work / "auto.json", {})
+    assert [r["tries"] for r in records.values()] == [1] * MAX_PER_RUN
+
+
+def test_a_lock_on_a_later_call_gives_the_try_back(ws, docs, monkeypatch):
+    submit(ws, docs)
+    monkeypatch.setattr(core, "_finish", lambda *a: (_ for _ in ()).throw(PermissionError(13, "in use")))
+    for _ in range(MAX_TRIES + 1):
+        item = core.folder_check(str(ws))["to_review"][0]
+        prep = core.prepare(item["file_path"], str(ws))
+        with pytest.raises(PermissionError):
+            core.finish(prep["doc_id"], str(ws), mode="direct")
+
+
+def test_saving_one_of_two_copies_again_keeps_the_other_reviewers_answers(ws, docs):
+    from test_end_to_end import word_reply
+
+    copy = reviewed(ws, docs)
+    ann, bob = finished(ws, copy), finished(ws, copy, f"{copy.stem} (1).docx")
+    data = lambda: core.Store(ws).load_findings(next((ws / "Review" / ".copy-review" / "findings").glob("*.json")))
+    f = data()["findings"][0]
+    word_reply(ann, f"[{f['id']} {f['rule_id']}", "No")
+    add_comment(bob, "Ask about childcare.")
+    core.change_list(str(ann), str(ws))
+    for extra in ("One.", "Two."):
+        core.change_list(str(bob), str(ws))
+        add_comment(bob, extra)
+    core.change_list(str(ann), str(ws))
+    assert data()["findings"][0]["decision"] == "overruled"
+    assert core.Store(ws).stats()["_missed"]["missed"] == 2
+    assert len(data()["misses"]) == 2
+
+
+def test_an_offline_onedrive_does_not_complain_about_finished_work(ws, docs, monkeypatch):
+    reviewed(ws, docs)
+    core.folder_check(str(ws))
+    monkeypatch.setattr(unattended, "STUCK_SECONDS", -1)
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(OSError(5, "offline")))
+    out = core.folder_check(str(ws))
+    assert not out["needs_a_person"] and not out["not_ready"]
+
+
+def test_renaming_or_exporting_a_finished_copy_makes_no_second_list(ws, docs):
+    done = finished(ws, reviewed(ws, docs))
+    core.change_list(str(done), str(ws))
+    done.rename(done.with_name(f"{done.stem} DONE.docx"))
+    pdf = ws / "Review" / "Finished" / f"{done.stem}.pdf"
+    shutil.copy(next(f for f in docs.values() if f.suffix == ".pdf"), pdf)
+    age(pdf)
+    out = core.folder_check(str(ws))
+    assert not out["to_list"] and [n["file"] for n in out["needs_a_person"]] == [pdf.name]
 
 
 def test_a_linked_finished_folder_is_refused(ws, tmp_path):

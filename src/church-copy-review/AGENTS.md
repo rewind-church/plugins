@@ -166,11 +166,12 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
 - **The file reviewed is the file annotated.** `doc_id` is the file's SHA-256 fingerprint; finish refuses if
   the file changed after prepare (OneDrive sync) and annotates a snapshot of the prepared bytes.
 - **Unattended runs can't get stuck.** `folder_check` is the only entry point a scheduled run uses. It hands
-  out at most five items (`unattended.py`). A try counts only when `prepare` or `change_list` starts on an offered
-  file, never for a lock or an engine fault; after three it leaves "<file> - needs attention.txt" in Review and
+  out at most five items (`unattended.py`). A try counts only when work starts on an offered
+  file, never for a lock or an engine fault (`attempt`); after three it leaves "<file> - needs attention.txt" in Review and
   stops offering that version. Giving up is local (`auto.json`) and never hides a file from a manual review. It
   fails at once if Vale, the house style or the review folder is missing, instead of blaming the files. Locked,
-  syncing or just-saved files wait and never hide the others. A review copy moved to `Review/Finished` gets its
+  syncing or just-saved files wait and never hide the others. A file handed out ten times without finishing, for
+  any reason, gets a note and drops to one try a day. Contents already reviewed are never offered again. A review copy moved to `Review/Finished` gets its
   change list once per version (`listed` in log.json); a second reviewer's copy gets its own list.
 - **Links are checked once, by the engine.** `verify_publication_links` sends bounded HEAD requests through
   `public_links` (public addresses only). Only 404/410 is a finding; DNS failures, timeouts and blocked

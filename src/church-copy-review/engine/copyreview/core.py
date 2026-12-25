@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import __version__, checks, config, gate, parse, published, review_copy, tracker, tuning, unattended
-from .state import Store, is_link as _is_link, now, real_name, resolve_workspace
+from .state import Store, is_link as _is_link, now, real_path, resolve_workspace
 
 MAX_MODEL_CASES = 3
 # How each reviewer decision counts in a rule's record. Untouched notes and exceptions don't count for or
@@ -152,7 +152,8 @@ def _transcription_check(transcription, transcription_2, page_transcriptions, pa
 
 def prepare(file_path: str, workspace: str = "", transcription: str = "", page_transcriptions: dict | None = None,
             transcription_2: str = "", page_transcriptions_2: dict | None = None) -> dict:
-    path = real_name(Path(file_path).expanduser().resolve())
+    path = Path(file_path).expanduser().resolve()
+    path = real_path(path, _workspace(workspace, str(path)))
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
     store = Store(_route(_workspace(workspace, str(path)), path, file_path))
@@ -267,11 +268,12 @@ def finish(doc_id: str, workspace: str = "", model_findings: list | None = None,
             raise ValueError("This review began with an older checker. Review the file again before making a copy.")
         doc = store.load_doc(doc_id)
         src = Path(doc["file_path"])
-        source_bytes = src.read_bytes()
-        if store.file_fingerprint(src, source_bytes) != doc_id:
-            raise ValueError("The file changed after review started. Review the updated file before making a copy.")
-        result = _finish(store, doc_id, doc, call_id, model_findings, fixes, classification or {}, submission_key,
-                         sender, sender_name, title, direct, asked_for_review, rubric_ratings, source_bytes)
+        with unattended.attempt(store, src, locked=True):
+            source_bytes = src.read_bytes()
+            if store.file_fingerprint(src, source_bytes) != doc_id:
+                raise ValueError("The file changed after review started. Review the updated file before making a copy.")
+            result = _finish(store, doc_id, doc, call_id, model_findings, fixes, classification or {}, submission_key,
+                             sender, sender_name, title, direct, asked_for_review, rubric_ratings, source_bytes)
         store.drop_doc(doc_id)
     return result
 
@@ -415,9 +417,10 @@ def record_email_sent(email_id: str, workspace: str = "") -> dict:
 
 
 def change_list(review_copy_path: str, workspace: str = "", reply_verdicts: dict | None = None) -> dict:
-    path = real_name(Path(review_copy_path).expanduser().resolve())
+    path = Path(review_copy_path).expanduser().resolve()
+    path = real_path(path, _workspace(workspace, str(path)))
     store = Store(_route(_workspace(workspace, str(path)), path, review_copy_path))
-    with store.lock(), unattended.attempt(store, path):
+    with store.lock(), unattended.attempt(store, path, locked=True):
         return _change_list(store, path, reply_verdicts)
 
 
@@ -456,8 +459,8 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
                                f"{data['key']}-r{data['round']} - change list.docx")
     # Two reviewers can each finish their own copy of the same piece: neither list may replace the other.
     lists = data.setdefault("lists", {})
-    second = bool(lists) and path.name not in lists
-    if second:
+    shared = len(set(lists) | {path.name}) > 1
+    if lists and path.name not in lists:
         out_path = out_path.with_name(f"{out_path.stem} ({len(lists) + 1}){out_path.suffix}")
     elif path.name in lists:
         out_path = out_path.with_name(lists[path.name])
@@ -470,7 +473,7 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
     tally: dict[str, dict[str, int]] = {}
     origin = f"{data['key']} r{data['round']}"
     for f in findings:
-        if second and decisions[f["id"]] == "accepted_silent":
+        if shared and decisions[f["id"]] == "accepted_silent":
             continue  # a note left alone in this copy doesn't undo what the other reviewer decided
         old, new = bucket(f.get("decision")), bucket(decisions[f["id"]])
         if old != new:
@@ -497,7 +500,7 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
         tally.setdefault("_missed", {"missed": 0})["missed"] = len(new_misses)
     store.record_decisions(tally, (data.get("classification") or {}).get("publication_type") or "")
     data["decided_at"] = now()
-    data["misses"] = [m for m in data.get("misses", []) if second] + (new_misses if second else misses)
+    data["misses"] = data.get("misses", []) + new_misses if shared else misses
     lists[path.name] = out_path.name
     store.save_findings(findings_path.name, data)
     if data["round"] >= store.next_round(data["key"]) - 1:  # an old round doesn't close a piece with a newer one open
