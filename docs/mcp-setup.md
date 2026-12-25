@@ -196,7 +196,7 @@ Retrieval, stored artifacts, precomputed stories, and source evidence use no met
 
 For draft overlap, a cache miss may send up to three 500-character draft excerpts to OpenAI for embeddings. This path does not persist draft text. Derived vectors use hashed cache keys with a configurable 24-hour default. That default is not an unconditional retention maximum.
 
-Rewind keeps a content-free record of each tool call and resource read: which tool, when, through which client and church, whether it worked, how long it took, and whether it used a paid AI model. It never contains your question or the result. Rewind's platform operators use it to run, secure, and support the service; your church's administrators do not see it. It is kept 90 days and deleted with your account, or with the church it was made in. What a paid answer cost is kept in Rewind's Studio spend records, which your church's administrators can see.
+Rewind keeps a content-free record of each tool call and resource read: which tool, when, through which client and church, whether it worked, how long it took, and whether it used a paid AI model. That record never contains your question or the result. Rewind's platform operators use it to run, secure, and support the service; your church's administrators do not see it. It is kept 90 days and deleted with your account, or with the church it was made in. What a paid answer cost is kept in Rewind's Studio spend records, which your church's administrators can see. Separately, the words you search, ask, trace or compare are saved with your Rewind account for up to 13 months, as they are when you search on your church's Rewind site. Each of these appears to your church's admins as a search: that it happened, when, and how many results came back, but not your words. The words appear to your church only without names, once at least three people there have searched the same ones. If you delete your account, the words stay for the rest of that time without the link to you.
 
 Your AI client also receives the prompts and tool material used in the conversation. The client's own training, Memory, retention, and sharing controls apply independently. Rewind's provider commitments do not override those controls. Check your plan, organization policy, and client settings before sharing private material. See [Rewind's privacy policy](https://rewind.church/legal/privacy), [AI explanation](https://rewind.church/legal/ai), and [trust information](https://rewind.church/trust).
 
@@ -210,7 +210,8 @@ Each credential has a burst limit, a daily request limit, and a daily spending c
 | `daily_limit` | Stop calling tools. The daily request window resets within 24 hours. |
 | `auth_required` or HTTP 401 | For OAuth, select the plugin connection in `/mcp` and authenticate again with your own account. For the optional token connection, replace your revoked or expired token. |
 | Invalid field or unknown key | Correct the named input. Preserve the requested scope. |
-| `retryable: false` or a refusal without a `code` | Read the message, correct a named issue, and do not loop. |
+| `retryable: true` without a `code` (a timeout) | Retry the same free call once, or narrow it by date or speaker. Stop if it fails again. |
+| `retryable: false` or any other refusal without a `code` | Read the message, correct a named issue, and do not loop. |
 | HTTP 404 on the App URL | Check the church URL and ask Rewind whether MCP App access is available for that environment. |
 
 Do not blindly repeat a confirmed synthesis after an uncertain failure. It may already have spent allowance. An explicit `rate_limited` refusal permits the single delayed retry above. Never mint credentials to evade request or spending limits.
