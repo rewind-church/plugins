@@ -759,3 +759,67 @@ def test_statuses_that_reply_to_each_other_in_a_loop_are_ignored(tmp_path):
     doc.save(str(tmp_path / "loop.pdf"))
     got = read_decisions(tmp_path / "loop.pdf", [_finding(1, "LOC-1", "Room 4", None, "Check the room.")])
     assert got["decisions"] == {"RP-1": "accepted_silent"} and not got["misses"]
+
+
+def _flyer(folder, name, text):
+    import docx
+
+    folder.mkdir(parents=True, exist_ok=True)
+    d = docx.Document()
+    d.add_paragraph(text)
+    d.save(str(folder / name))
+    return folder / name
+
+
+def test_files_are_named_for_the_piece_and_never_replace_another(ws):
+    def review(path, title):
+        prep = core.prepare(str(path), str(ws))
+        return Path(core.finish(prep["doc_id"], str(ws), mode="direct", title=title)["review_copy"])
+
+    first = _flyer(ws / "Submissions", "a.docx", "Join us at 6:30PM in the gym.")
+    second = _flyer(ws / "Submissions", "b.docx", "Come at 7:00PM and bring a friend.")
+    copy = review(first, 'Fall Fest: "Kids/Family"')
+    assert copy.name == "Fall Fest Kids Family - review r1.docx"
+    other = review(second, "Fall fest: Kids Family")
+    assert other.name == "Fall fest Kids Family (2) - review r1.docx" and copy.exists()
+    # the next round of the same piece keeps its name
+    fourth = _flyer(ws / "Submissions", "d.docx", "Doors open at 5:30PM.")
+    assert review(fourth, "Picnic").name == "Picnic - review r1.docx"
+    _flyer(ws / "Submissions", "d.docx", "Doors open at 5:45PM.")
+    assert review(fourth, "Picnic").name == "Picnic - review r2.docx"
+    one, two = (core.change_list(str(c), str(ws)) for c in (copy, other))
+    assert Path(one["change_list_file"]).name == "Fall Fest Kids Family - change list r1.docx"
+    assert Path(two["change_list_file"]).name == "Fall fest Kids Family (2) - change list r1.docx"
+    assert "6:30pm" in one["change_list"] and "7:00pm" in two["change_list"]
+    # a file someone else put there isn't replaced either
+    (ws / "Review" / "Card - review r1.docx").write_text("mine")
+    third = review(_flyer(ws / "Submissions", "c.docx", "Dinner is at 5:00PM."), "Card")
+    assert third.name == "Card (2) - review r1.docx" and (ws / "Review" / "Card - review r1.docx").read_text() == "mine"
+
+def test_two_pieces_with_one_title_keep_their_own_names_in_every_round(ws):
+    def review(name, time):
+        prep = core.prepare(str(_flyer(ws / "Submissions", name, f"Doors open at {time}.")), str(ws))
+        return Path(core.finish(prep["doc_id"], str(ws), mode="direct", title="Fall Fest")["review_copy"])
+
+    assert review("north.docx", "6:30PM").name == "Fall Fest - review r1.docx"
+    assert review("south.docx", "7:00PM").name == "Fall Fest (2) - review r1.docx"
+    south = review("south.docx", "7:15PM")
+    assert south.name == "Fall Fest (2) - review r2.docx"
+    assert review("north.docx", "6:45PM").name == "Fall Fest - review r2.docx"
+    changes = core.change_list(str(south), str(ws))
+    assert Path(changes["change_list_file"]).name == "Fall Fest (2) - change list r2.docx" and "7:15pm" in changes["change_list"]
+
+
+def test_the_change_list_skill_describes_the_real_file_names(ws):
+    skill = (Path(__file__).resolve().parents[1] / "skills" / "change-list" / "SKILL.md").read_text()
+    prep = core.prepare(str(_flyer(ws / "Submissions", "a.docx", "Join us at 6:30PM.")), str(ws))
+    name = Path(core.finish(prep["doc_id"], str(ws), mode="direct", title="Card")["review_copy"]).name
+    assert '"- review r"' in skill and "- review r" in name
+
+
+def test_a_state_in_an_address_is_not_an_acronym():
+    from copyreview import checks
+
+    seg = {"id": 0, "kind": "paragraph", "all_caps": False, "text": "Write to 12 Oak St, Naperville, IL 60540 or ask the IL team."}
+    found = checks.check_acronyms([{**seg, "text": seg["text"].split(" or ")[0]}])
+    assert not found and checks.check_acronyms([seg])

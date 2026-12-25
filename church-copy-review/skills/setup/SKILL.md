@@ -129,7 +129,7 @@ A short checklist, one line each, ✅ or ❌. Each ❌ gets one line on what to 
 Then how it works from here, in three lines:
 
 - Drop files in `Submissions/` or attach one to a new review task.
-- Review copies appear in `Review`. Open one in Word: fix the text or resolve a note to accept it, reply
+- Review copies appear in `Review`. Open one in Word, or in Acrobat Reader if it's a PDF: fix the text or resolve a note to accept it, reply
   "No" if it's wrong or "Fine here" if it's an exception, add your own comments for anything missed.
 - When you're done with a review copy, say "make the change list". Everything is logged in
   `Review/Review log.csv` and `Review/Review dashboard.html`.

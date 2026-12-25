@@ -242,14 +242,13 @@ def write_text_copy(src: Path, dst: Path, parsed: dict, findings: list[dict], su
 
 
 def write_review_copy(src: Path, review_dir: Path, round_no: int, parsed: dict, findings: list[dict],
-                      summary: str = "", *, submission_key: str | None = None) -> tuple[Path, dict]:
+                      summary: str = "", *, label: str = "") -> tuple[Path, dict]:
     """Returns the review copy's path and, per finding id, whether its comment sits exactly on the quote."""
     from .parse import TEXT_COPY_EXT
 
     ext = src.suffix.lower()
     out_ext = ".docx" if ext in {".docx"} | TEXT_COPY_EXT else ".pdf"
-    name = f"{submission_key}-r{round_no} - review" if submission_key else f"{src.stem} - review r{round_no}"
-    dst = review_dir / f"{name}{out_ext}"
+    dst = review_dir / f"{label or src.stem} - review r{round_no}{out_ext}"
     summary = f"{summary} {REPLY_HINT}".strip() if summary else summary
     anchored = {}
     if ext in TEXT_COPY_EXT:
