@@ -414,7 +414,8 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
             "instructions": "Classify each reviewer reply by what the reviewer meant, then call change_list again "
                             "with reply_verdicts {reply_id: verdict}. Verdicts: overrule (the checker was wrong "
                             "or the text should stay), accept (agrees with the comment), change (agrees something "
-                            "should change but gives their own instruction), note (anything else). Nothing has "
+                            "should change but gives their own instruction, or asks for something else to be changed or "
+                            "checked), note (needs nothing done, such as thanks). Nothing has "
                             "been written or recorded yet.",
         }
     decisions, misses = result["decisions"], result["misses"]
@@ -475,6 +476,7 @@ def _change_list(store, path: Path, reply_verdicts: dict | None) -> dict:
                          for k in ("accepted", "accepted_fixed", "overruled", "exception")},
                       "unreviewed": sum(1 for v in decisions.values() if v == "accepted_silent")},
         "reviewer_added": len(misses),
+        "other_replies": result["other"],
         "draft_cases_folder": str(store.dir / "draft-cases"),
     }
 

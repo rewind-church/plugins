@@ -206,6 +206,10 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
   differ, `review_prepare` returns `check_transcription` with the spots before any check runs.
 - **Repeats collapse.** The same rule firing more than three times in one document is marked three times,
   the third saying how many more places it applies; fonts are summarized once per document.
+- **The change list loses nothing.** Every note a reviewer didn't turn down lands under Changes or Resolve
+  before sending. The same note in several places is one line that names every place, and that counts the
+  collapsed repeats. Different corrections for the same words in the same place, two reviewers' own
+  instructions on one note, or a "No" beside an instruction are conflicts for a person to resolve.
 - **Nothing unverified runs.** uv and Vale downloads are checked against SHA-256 values in
   `launcher/pins.json`. Python packages come from the lock file (`uv run --frozen`), which only takes
   releases at least two weeks old (`exclude-newer` in the script header).

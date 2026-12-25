@@ -330,7 +330,8 @@ def _pdf_annots(path: Path):
             info = a.info
             state = ""
             try:
-                state = (doc.xref_get_key(a.xref, "State")[1] or "").lstrip("/")
+                kind, value = doc.xref_get_key(a.xref, "State")
+                state = "" if kind == "null" else (value or "").lstrip("/")
             except Exception:
                 pass
             annots.append({
@@ -348,6 +349,15 @@ def _pdf_annots(path: Path):
 CLOSED = ("overruled", "exception")
 
 
+def _thread(item, parents: dict):
+    """The comment that started a thread."""
+    seen = set()
+    while parents.get(item) and item not in seen:
+        seen.add(item)
+        item = parents[item]
+    return item
+
+
 def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | None = None) -> dict:
     """Map each finding to a decision, and collect reviewer-added items. Decisions:
 
@@ -362,7 +372,7 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
     back in "unclear" for Claude to classify, and are applied when their verdicts are passed in."""
     by_id = {f["id"]: f for f in findings}
     decisions = {fid: "accepted_silent" for fid in by_id}
-    misses, unclear, changes = [], [], {}
+    misses, unclear, changes, other = [], [], {}, []  # changes: {finding: [each reviewer's own instruction]}
     verdicts = {k: str(v).strip().lower() for k, v in (verdicts or {}).items()}
 
     def reply(reply_id: str, fid: str, text: str, rejected: bool = False):
@@ -382,7 +392,18 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
             if decisions[fid] not in CLOSED:
                 decisions[fid] = "accepted"
             if v == "change":
-                changes[fid] = text
+                changes.setdefault(fid, []).append(text)
+        else:
+            other.append({"quote": f["quote"], "reply": text})
+
+    def added(root, comment: dict, thread: dict):
+        """A reviewer's own comment. A reply to it stays with it."""
+        if root in thread:
+            thread[root].setdefault("replies", []).append(comment["comment"])
+        else:
+            thread[root] = comment
+            misses.append(comment)
+
     if review_copy.suffix.lower() == ".docx":
         comments, doc_text = _docx_comments(review_copy)
         ours = {}
@@ -390,9 +411,11 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
             m = TAG.search(c["text"])
             if c["author"] == AUTHOR and m:
                 ours[c["id"]] = m.group(1)
+        parents = {c["id"]: c["parent"] for c in comments.values()}
         for c in comments.values():
-            if c["parent"] in ours and c["author"] != AUTHOR and c["text"]:
-                reply(f"c{c['id']}", ours[c["parent"]], c["text"])
+            root = _thread(c["id"], parents)
+            if root in ours and c["id"] != root and c["author"] != AUTHOR and c["text"]:
+                reply(f"c{c['id']}", ours[root], c["text"])
         found_ids = set(ours.values())
         for cid, fid in ours.items():
             f = by_id.get(fid)
@@ -409,11 +432,14 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
                 if f["quote"] and _exact(f["quote"]) not in _exact(doc_text):
                     decisions[fid] = "accepted_fixed"
         notes = {c["id"] for c in comments.values() if c["author"] == AUTHOR and not TAG.search(c["text"])}
-        for c in comments.values():
+        thread = {}
+        for c in sorted(comments.values(), key=lambda c: bool(c["parent"])):  # comments before their replies
             # the reviewer's own comments, and their replies to the scorecard note, are things the checker missed
-            if c["author"] != AUTHOR and c["text"] and (not c["parent"] or c["parent"] in notes):
-                quote = "" if c["parent"] in notes else c["anchor"].strip()
-                misses.append({"quote": quote, "comment": c["text"], "author": c["author"]})
+            root = _thread(c["id"], parents)
+            if c["author"] != AUTHOR and c["text"] and root not in ours:
+                quote = "" if root in notes else comments[root]["anchor"].strip()
+                added(c["id"] if root in notes else root,
+                      {"quote": quote, "comment": c["text"], "author": c["author"]}, thread)
     else:
         annots, _ = _pdf_annots(review_copy)
         ours = {}
@@ -422,9 +448,15 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
             if a["author"] == AUTHOR and m:
                 ours[a["xref"]] = m.group(1)
         notes = {a["xref"] for a in annots if a["author"] == AUTHOR and not TAG.search(a["text"])}
-        for a in annots:
-            if a["irt"] in ours:
-                fid = ours[a["irt"]]
+        by_xref = {a["xref"]: a for a in annots}
+        parents = {a["xref"]: a["irt"] if a["irt"] in by_xref else None for a in annots}
+        thread = {}
+        for a in sorted(annots, key=lambda a: bool(parents[a["xref"]])):  # comments before their replies
+            root = _thread(a["xref"], parents)
+            if a["state"] and a["irt"] not in ours:
+                continue  # a status set on another reviewer's comment, not on a note
+            if root in ours and a["xref"] != root:
+                fid = ours[root]
                 if a["state"] in ("Rejected", "Cancelled"):  # a status set in Acrobat ("Rejected set by Ann")
                     reply(f"a{a['xref']}", fid, a["text"], rejected=True)
                 elif a["state"] in ("Accepted", "Completed"):
@@ -432,73 +464,97 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
                         decisions[fid] = "accepted"
                 elif a["text"]:
                     reply(f"a{a['xref']}", fid, a["text"])
-            elif a["author"] != AUTHOR and a["text"] and (not a["irt"] or a["irt"] in notes):
-                quote = "" if a["irt"] in notes else a["anchor"]
-                misses.append({"quote": quote, "comment": a["text"], "author": a["author"], "page": a["page"]})
-    return {"decisions": decisions, "misses": misses, "unclear": unclear, "changes": changes}
+            elif a["author"] != AUTHOR and a["text"]:
+                quote = "" if root in notes else by_xref[root]["anchor"]
+                added(a["xref"] if root in notes else root,
+                      {"quote": quote, "comment": a["text"], "author": a["author"], "page": a["page"]}, thread)
+    return {"decisions": decisions, "misses": misses, "unclear": unclear, "changes": changes, "other": other}
 
 
 # ---------------------------------------------------------------- change list
 
 
+# Added to a note's message by checks.collapse_repeats when a rule fires too often to mark every place.
+MORE = re.compile(r" The same applies in (\d+) more places? in this document\.$")
+
+
+def _places(wheres: list[str], more: int) -> str:
+    """Where to make a change, for example "page 1 twice; page 5, and 3 more like this"."""
+    out = []
+    for w in dict.fromkeys(wheres):
+        n = wheres.count(w)
+        name = w or ("before the first heading" if any(wheres) else "")
+        out.append(" ".join(x for x in (name, {1: "", 2: "twice"}.get(n, f"{n} times")) if x))
+    text = "; ".join(x for x in out if x)
+    return ", ".join(x for x in (text, f"and {more} more like this" if more else "") if x)
+
+
 def build_change_list(findings: list[dict], decisions: dict, misses: list[dict], changes: dict | None = None,
                       include_fixed: bool = False) -> dict:
-    """include_fixed: the review copy was a text copy (PowerPoint, text), so text fixed there still has to be
+    """Every note the reviewers didn't turn down ends up under "Changes" or "Resolve before sending".
+
+    changes: {finding id: [each reviewer's own instruction]}
+    include_fixed: the review copy was a text copy (PowerPoint, text), so text fixed there still has to be
     changed in the original."""
-    items = []
-    skip = set(CLOSED) | (set() if include_fixed else {"accepted_fixed"})
+    items: list[dict] = []
+    conflicts: dict[tuple, dict] = {}
+
+    def conflict(key: tuple, quote: str, where: str, *options: str):
+        c = conflicts.setdefault(key, {"quote": quote, "where": where, "options": []})
+        c["options"] += [o for o in options if o not in c["options"]]
+
     for f in findings:
         d = decisions.get(f["id"], "accepted")
-        if d in skip:
-            continue
-        if f["id"] in (changes or {}):  # the reviewer replied with their own instruction
-            items.append({
-                "order": (f.get("page") or 0, f["segment_id"]),
-                "where": gate.location(f),
-                "quote": f["quote"],
-                "fix": None,
-                "text": f"At “{f['quote']}”: {changes[f['id']]}",
-                "source": "reviewer",
-            })
-            continue
-        items.append({
-            "order": (f.get("page") or 0, f["segment_id"]),
-            "where": gate.location(f),
-            "quote": f["quote"],
-            "fix": f.get("fix"),
-            "text": gate.fix_line({**f, "page": None, "section": None}),
-            "source": "engine",
-        })
-    for m in misses:
-        items.append({
-            "order": (m.get("page") or 9999, 9999),
-            "where": f"page {m['page']}" if m.get("page") else "",
-            "quote": m.get("quote", ""),
-            "fix": None,
-            "text": (f"At “{m['quote']}”: {m['comment']}" if m.get("quote") else m["comment"]),
-            "source": "reviewer",
-        })
+        more = MORE.search(f["message"])
+        item = {"order": (f.get("page") or 0, f["segment_id"]), "where": gate.location(f), "quote": f["quote"],
+                "fix": None, "source": "reviewer", "more": int(more.group(1)) if more else 0}
+        own = [f"At “{f['quote']}”: {t}" for t in dict.fromkeys((changes or {}).get(f["id"], []))]
+        if own and d in CLOSED:  # one reviewer turned the note down and another wants a change
+            conflict((f["id"],), f["quote"], item["where"], f"Leave “{f['quote']}” as it is.", *own)
+        elif own:
+            items.append({**item, "text": own[0]})
+            if len(own) > 1:
+                conflict((f["id"],), f["quote"], item["where"], *own)
+        elif d == "accepted_fixed" and not include_fixed:
+            if more:  # this one is fixed, but the places without a note aren't
+                items.append({**item, "more": 0, "source": "engine", "text":
+                              f"“{f['quote']}”: fixed in the review copy. {more.group(1)} more like this still need the change"})
+        elif d not in CLOSED:
+            line = gate.fix_line({**f, "message": MORE.sub("", f["message"]), "page": None, "section": None})
+            items.append({**item, "fix": f.get("fix"), "text": line, "source": "engine"})
+    for i, m in enumerate(misses):
+        text = f"At “{m['quote']}”: {m['comment']}" if m.get("quote") else m["comment"]
+        for r in m.get("replies", []):
+            text = f"{text.rstrip('.')}. Reply: {r}"
+        items.append({"order": (m.get("page") or 9999, 9999 + i), "where": f"page {m['page']}" if m.get("page") else "",
+                      "quote": m.get("quote", ""), "fix": None, "text": text, "source": "added", "more": 0})
     items.sort(key=lambda i: i["order"])
-    merged, conflicts = [], []
-    by_quote: dict[str, dict] = {}
-    said: set[tuple[str, str]] = set()
+    merged: list[dict] = []
+    said: dict[tuple, dict] = {}  # the same note again: one line that names every place
+    fixes: dict[tuple, dict] = {}  # two corrections for the same words in the same place: a conflict
     for it in items:
+        it["places"] = [(it["order"], it["where"])]
         k = _norm(it["quote"]) if it["quote"] else None
-        if k and k in by_quote:
-            prev = by_quote[k]
-            if prev["fix"] and it["fix"] and _norm(prev["fix"]) != _norm(it["fix"]):
-                conflicts.append({"quote": it["quote"], "options": [prev["text"], it["text"]]})
-            elif (k, it["text"]) not in said:  # a second note on the same words still counts; only a repeat doesn't
-                said.add((k, it["text"]))
-                merged.append(it)
-                if it["fix"] and not prev["fix"]:
-                    by_quote[k] = it  # a later, different fix for these words conflicts with this one
-            continue
-        if k:
-            by_quote[k] = it
-            said.add((k, it["text"]))
-        merged.append(it)
-    return {"items": merged, "conflicts": conflicts}
+        if k and it["fix"]:
+            first = fixes.setdefault((k, it["where"]), it)
+            if _exact(first["fix"]) != _exact(it["fix"]):
+                conflict((k, it["where"]), it["quote"], it["where"], first["text"], it["text"])
+                continue
+        same = said.setdefault((k, it["text"], it["source"]), it) if k else it
+        if same is it:
+            merged.append(it)
+        else:
+            same["places"] += [p for p in it["places"] if p not in same["places"]]
+            same["more"] += it["more"]
+    for it in merged:
+        it["where"] = _places([where for _, where in it.pop("places")], it.pop("more"))
+    return {"items": merged, "conflicts": list(conflicts.values())}
+
+
+def _conflict_line(c: dict) -> str:
+    where = f" ({c['where']})" if c["where"] else ""
+    n = {2: "two", 3: "three"}.get(len(c["options"]), len(c["options"]))
+    return f"“{c['quote']}”{where} has {n} different instructions:"
 
 
 def write_change_list(path: Path, title: str, cl: dict) -> Path:
@@ -509,7 +565,7 @@ def write_change_list(path: Path, title: str, cl: dict) -> Path:
     if cl["conflicts"]:
         d.add_heading("Resolve before sending", level=2)
         for c in cl["conflicts"]:
-            d.add_paragraph(f"“{c['quote']}” has two different instructions:", style="List Bullet")
+            d.add_paragraph(_conflict_line(c), style="List Bullet")
             for o in c["options"]:
                 d.add_paragraph(o, style="List Bullet 2")
     d.add_heading("Changes", level=2)
@@ -525,7 +581,7 @@ def change_list_text(title: str, cl: dict) -> str:
     if cl["conflicts"]:
         out.append("RESOLVE BEFORE SENDING")
         for c in cl["conflicts"]:
-            out.append(f"- “{c['quote']}” has two different instructions:")
+            out.append(f"- {_conflict_line(c)}")
             out += [f"    - {o}" for o in c["options"]]
         out.append("")
     for i, it in enumerate(cl["items"], 1):
