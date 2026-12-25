@@ -2,7 +2,7 @@ rule: AIS-1
 cases:
 - id: AIS-1-1
   polarity: good
-  text: Join us Saturday for pancakes, games and a short message from Pastor Bill.
+  text: Join us Saturday for pancakes, games, and a short message from our pastor.
   source: Specific and plain
 - id: AIS-1-2
   polarity: bad

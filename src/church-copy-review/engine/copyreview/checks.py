@@ -176,7 +176,8 @@ def check_times(seg) -> list[dict]:
         covered.append((m.start(), m.end()))
         if quote != canonical:
             out.append(_f("TIM-2", seg, quote, canonical,
-                          "Write time ranges with full times, lowercase am/pm and a space on each side of the dash."))
+                          "Write time ranges with full times, "
+                          f"{'' if caps else 'lowercase am/pm, '}and a space on each side of the dash."))
     for m in SINGLE.finditer(text):
         if any(s <= m.start() < e for s, e in covered):
             continue
@@ -269,6 +270,8 @@ def check_acronyms(segments) -> list[dict]:
             a = m.group(0)
             if re.search(r"(?:Pastor|Ps|Rev|Dr|Mr|Mrs|Ms|[Tt]ext)\.?\s+$", seg["text"][:m.start()]):
                 continue  # "Pastor Sam", "text HOPE to 55555"
+            if re.match(r"[A-Z]{2},?\s+\d{5}\b", seg["text"][m.start():]):
+                continue  # the state in an address
             base = a[:-1] if a.endswith("s") and a[:-1].isupper() else a
             if a in ok or base in ok or base in seen:
                 continue
@@ -820,6 +823,12 @@ def run_auto(parsed: dict) -> list[dict]:
     # a domain inside an email address is the email's finding, not a web address
     findings = [f for f in findings
                 if not (f["rule_id"] == "URL-1" and "@" + f["quote"] in segs[f["segment_id"]]["text"])]
+    # A semicolon fix retypes whole references, so it would type back a mistake another note corrects in one of
+    # them ("Roamns 5:8; Isaiah 59:2"). Leave the message to say it.
+    fixed = [(f["segment_id"], f["quote"]) for f in findings if f.get("fix") and f["rule_id"] != "SCR-10"]
+    findings = [{**f, "fix": None} if f["rule_id"] == "SCR-10"
+                and any(sid == f["segment_id"] and quote in f["quote"] for sid, quote in fixed) else f
+                for f in findings]
     # "S S" and "H H" in a calendar grid aren't doubled words
     findings = [f for f in findings if not (f["rule_id"] == "SPL-3" and len(f["quote"].split()[0]) == 1)]
     return collapse_repeats(findings)

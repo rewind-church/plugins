@@ -122,7 +122,7 @@ def rows(store) -> list[dict]:
                 "fixed_by_reviewer": dec.count("accepted_fixed") if data.get("decided_at") else "",
                 "overruled": dec.count("overruled") if data.get("decided_at") else "",
                 "exceptions": dec.count("exception") if data.get("decided_at") else "",
-                "unreviewed": dec.count("accepted_silent") if data.get("decided_at") else "",
+                "unreviewed": dec.count("accepted_silent") + dec.count("disputed") if data.get("decided_at") else "",
                 "reviewer_added": len(data.get("misses") or []) if data.get("decided_at") else "",
                 "status": ("feedback awaiting confirmation" if sub.get("status") == "feedback sent"
                             and (r.get("email") or {}).get("status") != "confirmed_sent" else sub.get("status")),

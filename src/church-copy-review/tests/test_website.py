@@ -22,12 +22,12 @@ HOME = """<!doctype html><html><head><title>Maple Grove Church</title><script>va
 <main><p>Join us for worship on Sundays at 9:00am and 10:30am.</p>
 <p>Questions? Email <a href="mailto:info@maplegrovechurch.com">info@maplegrovechurch.com</a> or call 555.555.0100 any time.</p>
 <p hidden>Hidden text never counts: calss.</p><div aria-hidden="true">Icon text calss</div></main>
-<footer><p>Maple Grove Church<br>12345 S Main St, Springfield, IL 62701</p></footer></body></html>"""
+<footer><p>Ask our SALT team<br>Maple Grove Church<br>12345 S Main St, Springfield, IL 62701</p></footer></body></html>"""
 
 EVENTS = """<html><head><title>Events</title></head><body><nav><a href="/">Home</a></nav>
 <h2>Family Night</h2><p>Family Night is Friday, March 6, 2027 at 6:30 pm in the gym.</p>
 <p>Bring a friend!! Everyone is welcome.</p>
-<footer><p>Maple Grove Church<br>12345 S Main St, Springfield, IL 62701</p></footer></body></html>"""
+<footer><p>Ask our SALT team<br>Maple Grove Church<br>12345 S Main St, Springfield, IL 62701</p></footer></body></html>"""
 
 GIVE = """<html><head><title>Give</title></head><body><p>Give online or text 555.555.0199 to give.</p></body></html>"""
 
@@ -116,7 +116,7 @@ def test_the_website_is_checked_like_a_piece(folder, site):
     assert ("TIM-1", "7:00 PM") in found                         # in a PDF the site links to
     assert ("SRC-1", "10:30am") in found                         # not a service time in the facts
     assert not [i for i in out["top_issues"] if "calss" in i["quote"]]
-    footer = [i for i in out["top_issues"] if i["rule_id"] == "ACR-1" and i["quote"] == "IL"]
+    footer = [i for i in out["top_issues"] if i["rule_id"] == "ACR-1" and i["quote"] == "SALT"]
     assert len(footer) == 1, "a footer on every page is checked once"
     facts = out["facts_check"]
     assert facts["on_site_not_in_facts"]["phones"] == ["555.555.0199"]

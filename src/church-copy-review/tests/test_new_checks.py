@@ -363,7 +363,7 @@ def test_exceptions_and_silence_dont_count_against_a_rule(ws):
     copy = Path(out["review_copy"])
     word_thread(copy, {f"[{tims[0]['id']} ": "Fine here"}, resolved={f"[{tims[1]['id']} "})
     cl = core.change_list(str(copy), str(ws))
-    assert cl["decisions"] == {"accepted": 1, "accepted_fixed": 0, "overruled": 0, "exception": 1, "unreviewed": 1}
+    assert cl["decisions"] == {"accepted": 1, "accepted_fixed": 0, "overruled": 0, "exception": 1, "disputed": 0, "unreviewed": 1}
     assert "6:30PM" not in cl["change_list"] and "7:00PM" in cl["change_list"] and "8:00 PM" in cl["change_list"]
     row = next(r for r in core.rule_stats(str(ws))["rules"] if r["rule_id"] == "TIM-1")
     assert (row["accepted"], row["overruled"], row["exceptions"], row["unreviewed"]) == (1, 0, 1, 1)
@@ -387,3 +387,439 @@ def test_classify_reply():
     assert review_copy.classify_reply("No") == "overrule"
     assert review_copy.classify_reply("fixed") == "accept"
     assert review_copy.classify_reply("No problem, fixed") is None
+
+
+def _semicolon_note(text):
+    from copyreview import checks
+    from copyreview.parse import _segment
+
+    found = checks.run_auto({"segments": [_segment(0, text, "Test", "body")], "fonts": [], "hyphen_breaks": []})
+    return next(f for f in found if f["rule_id"] == "SCR-10"), found
+
+
+def test_a_semicolon_fix_never_types_back_a_mistake():
+    """One item fixed "Roamns" and another told the designer to type "Roamns 5:8; Ephesians 2:8-10"."""
+    note, found = _semicolon_note("We are saved by grace (Roamns 5:8, Ephesians 2:8-10).")
+    assert note["fix"] is None and "semicolon" in note["message"]
+    assert "Romans 5:8" in [f.get("fix") for f in found]
+    assert not [f for f in found if "Roamns" in (f.get("fix") or "")]
+
+
+def test_a_semicolon_fix_is_kept_when_the_references_are_right():
+    note, _ = _semicolon_note("We are all in need of grace (Romans 3:23, Isaiah 59:2).")
+    assert note["fix"] == "Romans 3:23; Isaiah 59:2"
+
+
+def _finding(n, rule, quote, fix, message, page=None, segment=0):
+    return {"id": f"RP-{n}", "rule_id": rule, "segment_id": segment, "page": page, "quote": quote, "fix": fix, "message": message}
+
+
+def test_two_notes_on_the_same_words_both_reach_the_change_list():
+    """The second one used to disappear when only one of them had a correction."""
+    from copyreview.review_copy import build_change_list
+
+    typo = _finding(1, "EML-1", "help@maplegrove.org", "help@maplegrove.com", "Use .com.")
+    ending = _finding(2, "EML-2", "help@maplegrove.org", None, "Don't end a sentence with an email address.")
+    for order in ([typo, ending], [ending, typo]):
+        cl = build_change_list(order, {}, [])
+        assert len(cl["items"]) == 2 and not cl["conflicts"], cl
+
+
+def test_a_repeated_note_is_listed_once_and_two_fixes_still_conflict():
+    from copyreview.review_copy import build_change_list
+
+    note = _finding(1, "ACR-1", "YTH", None, "Spell it out.")
+    assert len(build_change_list([note, {**note, "id": "RP-2"}], {}, [])["items"]) == 1
+    fixes = [note, _finding(2, "SPL-1", "YTH", "Youth", "m"), _finding(3, "SPL-2", "YTH", "Student", "m")]
+    cl = build_change_list(fixes, {}, [])
+    assert len(cl["conflicts"]) == 1 and len(cl["items"]) == 2
+
+
+def test_the_same_mistake_in_several_places_names_every_place():
+    from copyreview.review_copy import build_change_list, change_list_text
+
+    typo = [_finding(n, "SPL-1", "Roamns", "Romans", "m", page=p, segment=s)
+            for n, (p, s) in enumerate([(1, 0), (1, 3), (5, 40)], 1)]
+    cl = build_change_list(typo, {}, [])
+    assert [i["where"] for i in cl["items"]] == ["page 1 twice; page 5"]
+    assert "“Romans” (page 1 twice; page 5)." in change_list_text("Booklet", cl)
+    # a place whose note was turned down isn't named
+    assert build_change_list(typo, {"RP-3": "overruled"}, [])["items"][0]["where"] == "page 1 twice"
+    # no pages, as in a plain Word file
+    loose = [{**f, "page": None} for f in typo[:2]]
+    assert build_change_list(loose, {}, [])["items"][0]["where"] == "twice"
+
+
+def test_different_fixes_on_different_pages_are_not_a_conflict():
+    from copyreview.review_copy import build_change_list
+
+    first = _finding(1, "TIM-1", "6pm", "6:00pm", "m", page=1)
+    other = _finding(2, "TIM-2", "6pm", "7:00pm", "m", page=5, segment=40)
+    cl = build_change_list([first, other], {}, [])
+    assert [i["where"] for i in cl["items"]] == ["page 1", "page 5"] and not cl["conflicts"]
+    assert len(build_change_list([first, {**other, "page": 1}], {}, [])["conflicts"]) == 1
+
+
+def test_a_conflict_is_flagged_even_when_one_note_covers_several_places():
+    from copyreview.review_copy import build_change_list, change_list_text
+
+    x1 = _finding(1, "TIM-1", "6pm", "6:00pm", "m", page=1)
+    x5 = _finding(2, "TIM-1", "6pm", "6:00pm", "m", page=5, segment=40)
+    y5 = _finding(3, "TIM-2", "6pm", "7:00pm", "m", page=5, segment=40)
+    for order in ([x1, x5, y5], [x1, y5, x5]):
+        cl = build_change_list(order, {}, [])
+        assert [c["where"] for c in cl["conflicts"]] == ["page 5"] and len(cl["conflicts"][0]["options"]) == 2
+        assert "“6pm” (page 5) has two different instructions:" in change_list_text("Card", cl)
+    # reported once however often it happens on the page, and a fix that differs only in capitals still counts
+    again = [{**f, "id": f"RP-{n}", "segment_id": 41} for n, f in enumerate((x5, y5), 4)]
+    assert len(build_change_list([x5, y5, *again], {}, [])["conflicts"]) == 1
+    caps = [_finding(1, "CAP-1", "YOUTH", "Youth", "m"), _finding(2, "CAP-2", "YOUTH", "youth", "m")]
+    assert len(build_change_list(caps, {}, [])["conflicts"]) == 1
+
+
+def test_copy_before_the_first_heading_is_named_beside_other_places():
+    from copyreview.review_copy import build_change_list
+
+    intro = _finding(1, "TIM-1", "6 P.M.", "6:00pm", "m")
+    kids = {**_finding(2, "TIM-1", "6 P.M.", "6:00pm", "m", segment=9), "section": "Kids"}
+    assert build_change_list([intro, kids], {}, [])["items"][0]["where"] == "before the first heading; Kids"
+
+
+@pytest.mark.parametrize("fix", ["Youth", None])
+def test_collapsed_repeats_are_counted_on_the_change_list(fix):
+    from copyreview import checks
+    from copyreview.review_copy import build_change_list, change_list_text
+
+    raw = [_finding(n, "ACR-1", "YTH", fix, "Spell it out.", page=n, segment=n) for n in range(1, 8)]
+    kept = checks.collapse_repeats(raw)
+    assert len(kept) == 3
+    cl = build_change_list(kept, {}, [])
+    assert [i["where"] for i in cl["items"]] == ["page 1; page 2; page 3, and 4 more like this"]
+    assert "The same applies" not in change_list_text("Card", cl)
+    # fixing the last marked place in the review copy doesn't hide the unmarked ones
+    fixed = build_change_list(kept, {"RP-3": "accepted_fixed"}, [])
+    assert any("4 more like this weren't marked" in i["text"] for i in fixed["items"])
+
+
+def test_reviewers_own_instructions_are_never_dropped():
+    from copyreview.review_copy import build_change_list, change_list_text
+
+    note = _finding(1, "TIM-1", "6pm", "6:00pm", "m", page=1)
+    two = build_change_list([note], {"RP-1": "accepted"}, [], {"RP-1": ["Make it 7pm", "Make it 8pm"]})
+    assert two["conflicts"][0]["options"] == ["At “6pm”: Make it 7pm", "At “6pm”: Make it 8pm"]
+    split = build_change_list([note], {"RP-1": "disputed"}, [], {"RP-1": ["Make it 7pm"]})
+    assert split["conflicts"][0]["options"] == ["Leave “6pm” as it is.", "At “6pm”: Make it 7pm"]
+    edited = build_change_list([note], {"RP-1": "accepted_fixed"}, [], {"RP-1": ["Also bold this"]})
+    assert [i["text"] for i in edited["items"]] == ["At “6pm”: Also bold this"]
+    # the same comment on two different spots, and a reply to another reviewer's comment
+    spots = [{"quote": "6pm", "comment": "Use 7pm", "page": 1}] * 2
+    assert build_change_list([], {}, spots)["items"][0]["where"] == "page 1 twice"
+    threaded = [{"quote": "Room 4", "comment": "Wrong room.", "replies": ["It is Room 5."]}]
+    assert "At “Room 4”: Wrong room. Reply: It is Room 5." in change_list_text("Card", build_change_list([], {}, threaded))
+
+
+def _reviewed_docx(tmp_path, comments):
+    """A Word file with threaded comments: (id, author, text, parent id)."""
+    import zipfile
+
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    w14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"'
+    w15 = 'xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"'
+    body = "".join(f'<w:commentRangeStart w:id="{i}"/>' for i, _, _, p in comments if p is None)
+    ends = "".join(f'<w:commentRangeEnd w:id="{i}"/>' for i, _, _, p in comments if p is None)
+    path = tmp_path / "copy.docx"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml",
+                   f"<w:document {w}><w:body><w:p>{body}<w:r><w:t>Room 4</w:t></w:r>{ends}</w:p></w:body></w:document>")
+        z.writestr("word/comments.xml", f"<w:comments {w} {w14}>" + "".join(
+            f'<w:comment w:id="{i}" w:author="{a}"><w:p w14:paraId="0000000{i}"><w:r><w:t>{t}</w:t></w:r></w:p></w:comment>'
+            for i, a, t, _ in comments) + "</w:comments>")
+        z.writestr("word/commentsExtended.xml", f"<w15:commentsEx {w15}>" + "".join(
+            f'<w15:commentEx w15:paraId="0000000{i}"' + (f' w15:paraIdParent="0000000{p}"' if p is not None else "")
+            + ' w15:done="0"/>' for i, _, _, p in comments) + "</w15:commentsEx>")
+    return path
+
+
+def test_word_threads_keep_every_reviewers_words(tmp_path):
+    from copyreview.review_copy import AUTHOR, read_decisions
+
+    note = _finding(1, "LOC-1", "Room 4", None, "Check the room.")
+    path = _reviewed_docx(tmp_path, [
+        (1, AUTHOR, "Check the room. [RP-1 LOC-1]", None), (2, "Ann", "Say Room 5", 1), (3, "Bob", "Say Room 6", 1),
+        (4, "Cy", "Thanks for this", 1), (5, "Ann", "Wrong building", None), (6, "Bob", "It is Building C", 5)])
+    first = read_decisions(path, [note])
+    assert len(first["unclear"]) == 3
+    got = read_decisions(path, [note], {"c2": "change", "c3": "change", "c4": "note"})
+    assert got["changes"] == {"RP-1": ["Say Room 5", "Say Room 6"]}
+    assert got["other"] == [{"quote": "Room 4", "reply": "Thanks for this"}]
+    assert [(m["comment"], m["replies"]) for m in got["misses"]] == [("Wrong building", ["It is Building C"])]
+
+
+def test_pdf_threads_keep_every_reviewers_words(tmp_path):
+    import pymupdf
+
+    from copyreview.review_copy import AUTHOR, read_decisions
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+
+    def add(author, text, parent=None, state=None):
+        a = page.add_text_annot((50, 50), text)
+        a.set_info(title=author, content=text)
+        a.update()
+        if parent:
+            a.set_irt_xref(parent)
+        if state:
+            doc.xref_set_key(a.xref, "State", f"({state})")
+        return a.xref
+
+    ours = add(AUTHOR, "Check the room. [RP-1 LOC-1]")
+    ann = add("Ann", "Make it Room 5", ours)
+    nested = add("Bob", "Room 6, actually", ann)
+    own = add("Ann", "Wrong building")
+    add("Bob", "It is Building C", own)
+    add("Bob", "Accepted set by Bob", own, state="Accepted")
+    path = tmp_path / "copy.pdf"
+    doc.save(str(path))
+    note = _finding(1, "LOC-1", "Room 4", None, "Check the room.")
+    assert [u["earlier_replies"] for u in read_decisions(path, [note])["unclear"]] == [
+        [], [{"author": "Ann", "reply": "Make it Room 5"}]]
+    got = read_decisions(path, [note], {f"a{ann}": "change", f"a{nested}": "change"})
+    assert got["changes"] == {"RP-1": ["Make it Room 5", "Room 6, actually"]} and not got["unclear"]
+    assert [(m["comment"], m["replies"]) for m in got["misses"]] == [("Wrong building", ["It is Building C"])]
+
+
+def test_the_change_list_file_holds_every_line_place_and_conflict(tmp_path):
+    import docx
+
+    from copyreview.review_copy import build_change_list, change_list_text, write_change_list
+
+    notes = [_finding(1, "SPL-1", "Roamns", "Romans", "m", page=1),
+             _finding(2, "SPL-1", "Roamns", "Romans", "m", page=5, segment=40),
+             _finding(3, "TIM-1", "6pm", "6:00pm", "m", page=2, segment=9),
+             _finding(4, "TIM-1", "6pm", "7:00pm", "m", page=2, segment=9)]
+    cl = build_change_list(notes, {}, [])
+    path = write_change_list(tmp_path / "c.docx", "Booklet", cl)
+    got = [p.text for p in docx.Document(str(path)).paragraphs]
+    assert got == ["Change list: Booklet", "Resolve before sending", "“6pm” (page 2) has two different instructions:",
+                   "Change “6pm” to “6:00pm”.", "Change “6pm” to “7:00pm”.", "Changes",
+                   "Change “Roamns” to “Romans” (page 1; page 5).", "Change “6pm” to “6:00pm” (page 2)."]
+    assert all(line in change_list_text("Booklet", cl) for line in got[2:5])
+
+
+def test_added_comments_keep_their_words_and_page_beside_the_checkers_notes():
+    from copyreview.review_copy import build_change_list
+
+    notes = [_finding(1, "ACR-1", "YTH", "Youth", "m", page=2), _finding(2, "TIM-1", "6pm", "6:00pm", "m", page=3)]
+    added = [{"quote": "YTH", "comment": "Ask Bob first.", "page": 2},
+             {"quote": "YTH", "comment": "Ask Bob first.", "page": 4}, {"quote": "", "comment": "Bigger title.", "page": 1}]
+    cl = build_change_list(notes, {}, added, {"RP-2": ["Make it 6:30"]})
+    assert [(i["text"], i["where"]) for i in cl["items"]] == [
+        ("Bigger title.", "page 1"), ("Change “YTH” to “Youth”.", "page 2"),
+        ("At “YTH”: Ask Bob first.", "page 2; page 4"), ("At “6pm”: Make it 6:30", "page 3")]
+
+
+def test_text_fixed_in_a_text_copy_still_has_to_change_in_the_original():
+    from copyreview.review_copy import build_change_list
+
+    note = _finding(1, "SPL-1", "Roamns", "Romans", "m")
+    assert build_change_list([note], {"RP-1": "accepted_fixed"}, [])["items"] == []
+    assert len(build_change_list([note], {"RP-1": "accepted_fixed"}, [], include_fixed=True)["items"]) == 1
+
+
+def test_word_sections_are_named_and_an_exact_repeat_is_not_another_place():
+    from copyreview.review_copy import build_change_list
+
+    welcome = {**_finding(1, "SPL-1", "Roamns", "Romans", "m"), "section": "Welcome"}
+    schedule = {**_finding(2, "SPL-1", "Roamns", "Romans", "m", segment=7), "section": "Schedule"}
+    cl = build_change_list([welcome, {**welcome, "id": "RP-3"}, schedule], {}, [])
+    assert [i["where"] for i in cl["items"]] == ["Welcome; Schedule"]
+
+
+@pytest.mark.parametrize("decision", ["exception", "overruled", "disputed", "accepted_fixed"])
+def test_settling_the_last_marked_repeat_does_not_hide_the_unmarked_ones(decision):
+    from copyreview import checks
+    from copyreview.review_copy import build_change_list
+
+    raw = [_finding(n, "ACR-1", "YTH", "Youth", "Spell it out.", page=n, segment=n) for n in range(1, 8)]
+    kept = checks.collapse_repeats(raw)
+    cl = build_change_list(kept, {"RP-3": decision}, [])
+    assert sum("4 more like this weren't marked" in i["text"] for i in cl["items"]) == 1
+    other = _finding(9, "SPL-1", "YTH", "Student", "m", page=3, segment=3)
+    clash = build_change_list([other, *kept], {}, [])
+    assert len(clash["conflicts"]) == 1 and any("4 more like this" in i["text"] for i in clash["items"])
+    # nothing to chase when the reviewers turned the whole rule down
+    assert build_change_list(kept, {f"RP-{n}": "overruled" for n in (1, 2, 3)}, [])["items"] == []
+
+
+def test_a_short_reply_to_a_colleague_is_not_read_as_a_verdict_on_the_note(tmp_path):
+    from copyreview.review_copy import AUTHOR, build_change_list, read_decisions
+
+    note = _finding(1, "TIM-1", "Room 4", "Room 5", "Check the room.")
+    path = _reviewed_docx(tmp_path, [(1, AUTHOR, "Check the room. [RP-1 TIM-1]", None),
+                                     (2, "Ann", "Leave this one, I think", 1), (3, "Bob", "No", 1)])
+    asked = read_decisions(path, [note])["unclear"]
+    assert [u["reply"] for u in asked] == ["Leave this one, I think", "No"]
+    assert asked[1]["earlier_replies"] == [{"author": "Ann", "reply": "Leave this one, I think"}]
+    got = read_decisions(path, [note], {"c2": "overrule", "c3": "accept"})
+    assert got["decisions"] == {"RP-1": "disputed"}
+    cl = build_change_list([note], got["decisions"], [], got["changes"])
+    assert cl["conflicts"][0]["options"] == ["Leave “Room 4” as it is.", "Change “Room 4” to “Room 5”."]
+    # one person changing their mind isn't a dispute
+    alone = _reviewed_docx(tmp_path, [(1, AUTHOR, "Check. [RP-1 TIM-1]", None), (2, "Ann", "Say Room 6", 1),
+                                      (3, "Ann", "Never mind", 1)])
+    got = read_decisions(alone, [note], {"c2": "change", "c3": "overrule"})
+    assert got["decisions"] == {"RP-1": "overruled"} and not got["changes"]
+
+
+def _reviewed_pdf(tmp_path, build):
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), ["Doors open in Room 4 for everyone who", "would like dinner. Bring a friend."])
+
+    def add(author, text="", parent=None, state=None, kind="Text", words="Room 4"):
+        if kind == "Text":
+            a = page.add_text_annot((300, 300), text)
+        elif kind == "Caret":
+            a = page.add_caret_annot((300, 300))
+        else:
+            a = {"StrikeOut": page.add_strikeout_annot, "Highlight": page.add_highlight_annot}[kind](
+                page.search_for(words))
+        a.set_info(title=author, content=text)
+        a.update()
+        if parent:
+            a.set_irt_xref(parent)
+        if state:
+            doc.xref_set_key(a.xref, "State", f"({state})")
+        return a.xref
+
+    build(add)
+    path = tmp_path / "copy.pdf"
+    doc.save(str(path))
+    return path
+
+
+@pytest.mark.parametrize("states, decision", [
+    (["Rejected", "Accepted"], "accepted"), (["Accepted", "Rejected"], "overruled"),
+    (["Rejected", "None"], "accepted_silent"), (["Accepted", "Marked"], "accepted"), (["Cancelled"], "overruled")])
+@pytest.mark.parametrize("chained", [True, False])
+def test_the_latest_acrobat_status_counts(tmp_path, states, decision, chained):
+    from copyreview.review_copy import AUTHOR, read_decisions
+
+    def build(add):
+        at = note = add(AUTHOR, "Check the room. [RP-1 LOC-1]")
+        for s in states:
+            last = add("Ann", f"{s} set by Ann", at, s)
+            at = last if chained else note
+
+    got = read_decisions(_reviewed_pdf(tmp_path, build), [_finding(1, "LOC-1", "Room 4", None, "Check the room.")])
+    assert got["decisions"] == {"RP-1": decision} and not got["unclear"] and not got["misses"]
+
+
+def test_pdf_markup_without_typed_words_is_not_lost(tmp_path):
+    from copyreview.review_copy import AUTHOR, build_change_list, change_list_text, read_decisions
+
+    def build(add):
+        add(AUTHOR, "", kind="Highlight")
+        add("Ann", kind="StrikeOut")
+        add("Ann", kind="StrikeOut", parent=add("Ann", "Room 5", kind="Caret"))
+        add("Ann", kind="Highlight")
+        add("Ann", "Wrong building", state="Unmarked")
+        add("Ann", kind="StrikeOut", words="for everyone who would like dinner")
+        add("Ann", kind="StrikeOut", words="Doors", parent=add("Ann", kind="Caret"))
+        add("Bob", "Add a map", parent=add(AUTHOR, "Scorecard. Fine."), state="Unmarked")
+
+    got = read_decisions(_reviewed_pdf(tmp_path, build), [])
+    text = change_list_text("Card", build_change_list([], {}, got["misses"]))
+    assert "At “Room 4”: Crossed out by the reviewer. Delete it (page 1)." in text
+    assert "At “Room 4”: Replace with “Room 5” (page 1)." in text
+    assert "Wrong building (page 1)." in text and "Add a map (page 1)." in text
+    assert "At “for everyone who would like dinner”: Crossed out" in text and "At “Doors”: Crossed out" in text
+    assert "Bring" not in text
+    assert [o["reply"] for o in got["other"]] == ["(highlight on page 1, with no comment)"]
+
+
+def test_statuses_that_reply_to_each_other_in_a_loop_are_ignored(tmp_path):
+    """A damaged PDF can hold a loop. This used to hang."""
+    import pymupdf
+
+    from copyreview.review_copy import read_decisions
+
+    refs = []
+
+    def build(add):
+        refs.extend(add("Ann", "Accepted set by Ann", state="Accepted") for _ in range(3))
+
+    path = _reviewed_pdf(tmp_path, build)
+    doc = pymupdf.open(str(path))
+    for a, b in ((0, 1), (1, 2), (2, 1)):
+        doc.xref_set_key(refs[a], "IRT", f"{refs[b]} 0 R")
+    doc.save(str(tmp_path / "loop.pdf"))
+    got = read_decisions(tmp_path / "loop.pdf", [_finding(1, "LOC-1", "Room 4", None, "Check the room.")])
+    assert got["decisions"] == {"RP-1": "accepted_silent"} and not got["misses"]
+
+
+def _flyer(folder, name, text):
+    import docx
+
+    folder.mkdir(parents=True, exist_ok=True)
+    d = docx.Document()
+    d.add_paragraph(text)
+    d.save(str(folder / name))
+    return folder / name
+
+
+def test_files_are_named_for_the_piece_and_never_replace_another(ws):
+    def review(path, title):
+        prep = core.prepare(str(path), str(ws))
+        return Path(core.finish(prep["doc_id"], str(ws), mode="direct", title=title)["review_copy"])
+
+    first = _flyer(ws / "Submissions", "a.docx", "Join us at 6:30PM in the gym.")
+    second = _flyer(ws / "Submissions", "b.docx", "Come at 7:00PM and bring a friend.")
+    copy = review(first, 'Fall Fest: "Kids/Family"')
+    assert copy.name == "Fall Fest Kids Family - review r1.docx"
+    other = review(second, "Fall fest: Kids Family")
+    assert other.name == "Fall fest Kids Family (2) - review r1.docx" and copy.exists()
+    # the next round of the same piece keeps its name
+    fourth = _flyer(ws / "Submissions", "d.docx", "Doors open at 5:30PM.")
+    assert review(fourth, "Picnic").name == "Picnic - review r1.docx"
+    _flyer(ws / "Submissions", "d.docx", "Doors open at 5:45PM.")
+    assert review(fourth, "Picnic").name == "Picnic - review r2.docx"
+    one, two = (core.change_list(str(c), str(ws)) for c in (copy, other))
+    assert Path(one["change_list_file"]).name == "Fall Fest Kids Family - change list r1.docx"
+    assert Path(two["change_list_file"]).name == "Fall fest Kids Family (2) - change list r1.docx"
+    assert "6:30pm" in one["change_list"] and "7:00pm" in two["change_list"]
+    # a file someone else put there isn't replaced either
+    (ws / "Review" / "Card - review r1.docx").write_text("mine")
+    third = review(_flyer(ws / "Submissions", "c.docx", "Dinner is at 5:00PM."), "Card")
+    assert third.name == "Card (2) - review r1.docx" and (ws / "Review" / "Card - review r1.docx").read_text() == "mine"
+
+def test_two_pieces_with_one_title_keep_their_own_names_in_every_round(ws):
+    def review(name, time):
+        prep = core.prepare(str(_flyer(ws / "Submissions", name, f"Doors open at {time}.")), str(ws))
+        return Path(core.finish(prep["doc_id"], str(ws), mode="direct", title="Fall Fest")["review_copy"])
+
+    assert review("north.docx", "6:30PM").name == "Fall Fest - review r1.docx"
+    assert review("south.docx", "7:00PM").name == "Fall Fest (2) - review r1.docx"
+    south = review("south.docx", "7:15PM")
+    assert south.name == "Fall Fest (2) - review r2.docx"
+    assert review("north.docx", "6:45PM").name == "Fall Fest - review r2.docx"
+    changes = core.change_list(str(south), str(ws))
+    assert Path(changes["change_list_file"]).name == "Fall Fest (2) - change list r2.docx" and "7:15pm" in changes["change_list"]
+
+
+def test_the_change_list_skill_describes_the_real_file_names(ws):
+    skill = (Path(__file__).resolve().parents[1] / "skills" / "change-list" / "SKILL.md").read_text()
+    prep = core.prepare(str(_flyer(ws / "Submissions", "a.docx", "Join us at 6:30PM.")), str(ws))
+    name = Path(core.finish(prep["doc_id"], str(ws), mode="direct", title="Card")["review_copy"]).name
+    assert '"- review r"' in skill and "- review r" in name
+
+
+def test_a_state_in_an_address_is_not_an_acronym():
+    from copyreview import checks
+
+    seg = {"id": 0, "kind": "paragraph", "all_caps": False, "text": "Write to 12 Oak St, Naperville, IL 60540 or ask the IL team."}
+    found = checks.check_acronyms([{**seg, "text": seg["text"].split(" or ")[0]}])
+    assert not found and checks.check_acronyms([seg])

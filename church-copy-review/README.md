@@ -14,8 +14,12 @@ Use **Cowork in Claude Desktop** on the reviewing computer. The local engine nee
 first setup. File and folder review need no Outlook account. Outlook mode requires a separately
 [configured dedicated mailbox](./outlook/README.md).
 
-1. In Claude Desktop, open **Customize → Plugins**, add or sync the `rewind-church/plugins` marketplace,
-   and install **Church Copy Review**.
+You need a paid Claude plan, about 1 GB of free disk space, and a Mac or a Windows computer with an Intel or
+AMD processor. Windows laptops with ARM chips (such as Snapdragon) aren't supported yet. Reviewers without
+Claude need Word, and Adobe Acrobat Reader for review copies of PDFs and pictures.
+
+1. In Claude Desktop, open **Plugins** (or **Customize → Plugins**), choose **Add → Add marketplace**, and
+   enter `rewind-church/plugins`. Then find **Church Copy Review** and choose **Add** (or **Install**).
 2. Make a dedicated review folder, for example `Comms Review`. If the team shares files, use a locally
    synced OneDrive folder with access limited to the reviewers. Add an existing `House Style` folder
    there if the church already has one. Otherwise setup copies in the starter. The
@@ -24,10 +28,13 @@ first setup. File and folder review need no Outlook account. Outlook mode requir
    style, then reviews four made-up sample pieces in a `Sample reviews` folder inside your review folder, so
    you can open a finished review copy before using real documents. Samples are checked against the starter
    house style and stay out of your church's review log. Delete that folder any time.
-4. If the engine does not load, quit and reopen Claude Desktop. If it is still missing, stop and report
-   the error rather than reviewing without the engine.
+4. The engine runs on your computer. If it does not load, quit and reopen Claude Desktop. If it is still
+   missing, try the **Code** tab in Claude Desktop with a Local session in the same folder, where local
+   engines load. If neither works, stop and report the error rather than reviewing without the engine.
+5. For a shared folder, let one computer run the reviews, change lists and house style changes. Two at the
+   same moment can overwrite each other's records. Everyone else can work in the review copies in Word.
 
-To update, sync the same marketplace and update the plugin in **Customize → Plugins**. The church's
+To update, open the marketplace on the **Plugins** page and choose **Check for updates**. The church's
 house style and records stay in the review folder. Native Mac and Windows marketplace installation,
 OneDrive sync, and annotation round trips must be verified on the target computer before rollout.
 
