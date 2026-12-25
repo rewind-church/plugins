@@ -389,32 +389,22 @@ def test_classify_reply():
     assert review_copy.classify_reply("No problem, fixed") is None
 
 
-def test_a_wider_correction_includes_the_smaller_ones():
-    """A change list must never tell the designer to type back a mistake another note fixes."""
-    from copyreview import gate
+def _semicolon_note(text):
+    from copyreview import checks
     from copyreview.parse import _segment
 
-    text = "We are saved by grace (Roamns 5:8, Ephesians 2:8-10)."
-    parsed = {"segments": [_segment(0, text, "Test", "body")]}
-    found = [
-        {"rule_id": "SCR-5", "segment_id": 0, "quote": "Roamns 5:8", "fix": "Romans 5:8", "message": "m"},
-        {"rule_id": "SCR-8", "segment_id": 0, "quote": "Ephesians 2:8-10", "fix": "Ephesians 2:8–10", "message": "m"},
-        {"rule_id": "SCR-10", "segment_id": 0, "quote": "Roamns 5:8, Ephesians 2:8-10",
-         "fix": "Roamns 5:8; Ephesians 2:8-10", "message": "m"},
-    ]
-    kept, _ = gate.merge(parsed, found, [], {}, {})
-    fixes = {f["rule_id"]: f["fix"] for f in kept}
-    assert fixes == {"SCR-5": "Romans 5:8", "SCR-8": "Ephesians 2:8–10", "SCR-10": "Romans 5:8; Ephesians 2:8–10"}
+    found = checks.run_auto({"segments": [_segment(0, text, "Test", "body")], "fonts": [], "hyphen_breaks": []})
+    return next(f for f in found if f["rule_id"] == "SCR-10"), found
 
 
-def test_a_correction_that_could_mean_two_places_is_left_alone():
-    from copyreview import gate
-    from copyreview.parse import _segment
+def test_a_semicolon_fix_never_types_back_a_mistake():
+    """One item fixed "Roamns" and another told the designer to type "Roamns 5:8; Ephesians 2:8-10"."""
+    note, found = _semicolon_note("We are saved by grace (Roamns 5:8, Ephesians 2:8-10).")
+    assert note["fix"] is None and "semicolon" in note["message"]
+    assert "Romans 5:8" in [f.get("fix") for f in found]
+    assert not [f for f in found if "Roamns" in (f.get("fix") or "")]
 
-    parsed = {"segments": [_segment(0, "Bring teh cups and teh plates today.", "Test", "body")]}
-    found = [
-        {"rule_id": "SPL-1", "segment_id": 0, "quote": "teh", "fix": "the", "message": "m"},
-        {"rule_id": "GRM-5", "segment_id": 0, "quote": "teh cups and teh plates", "fix": "teh cups, teh plates", "message": "m"},
-    ]
-    kept, _ = gate.merge(parsed, found, [], {}, {})
-    assert {f["rule_id"]: f["fix"] for f in kept}["GRM-5"] == "teh cups, teh plates"
+
+def test_a_semicolon_fix_is_kept_when_the_references_are_right():
+    note, _ = _semicolon_note("We are all in need of grace (Romans 3:23, Isaiah 59:2).")
+    assert note["fix"] == "Romans 3:23; Isaiah 59:2"

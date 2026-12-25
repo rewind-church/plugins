@@ -25,10 +25,10 @@ first setup. File and folder review need no Outlook account. Outlook mode requir
    you can open a finished review copy before using real documents. Samples are checked against the starter
    house style and stay out of your church's review log. Delete that folder any time.
 4. The engine runs on your computer. If it does not load, quit and reopen Claude Desktop. If it is still
-   missing, use the **Code** tab in Claude Desktop with a Local session in the same folder; the plugin works
-   the same there. If neither works, stop and report the error rather than reviewing without the engine.
-5. Let one computer run the reviews for a shared folder. Two computers reviewing at the same moment can
-   overwrite each other's records. Everyone else can work in the review copies in Word.
+   missing, try the **Code** tab in Claude Desktop with a Local session in the same folder, where local
+   engines load. If neither works, stop and report the error rather than reviewing without the engine.
+5. For a shared folder, let one computer run the reviews, change lists and house style changes. Two at the
+   same moment can overwrite each other's records. Everyone else can work in the review copies in Word.
 
 To update, open the marketplace on the **Plugins** page and choose **Check for updates**. The church's
 house style and records stay in the review folder. Native Mac and Windows marketplace installation,

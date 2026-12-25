@@ -114,23 +114,7 @@ def merge(parsed: dict, engine_findings: list[dict], model_findings: list[dict],
         for f in kept:
             if f["id"] == fid and not f.get("fix"):
                 f["fix"] = fix
-    _combine_fixes(kept)
     return kept, dropped
-
-
-def _combine_fixes(findings: list[dict]) -> None:
-    """A correction whose text covers a smaller one includes it, so the change list never tells the designer to
-    type back a mistake another note fixes ("Roamns 5:8; Isaiah 59:2" beside "Roamns" -> "Romans")."""
-    changes = {f["id"]: f["fix"] for f in findings}  # as written, before any are combined
-    for f in findings:
-        if not f.get("fix"):
-            continue
-        inner = [g for g in findings if g["segment_id"] == f["segment_id"] and changes[g["id"]]
-                 and len(g["quote"]) < len(f["quote"]) and g["quote"] in f["quote"]]
-        for g in sorted(inner, key=lambda g: -len(g["quote"])):
-            whole = re.compile(rf"(?<!\w){re.escape(g['quote'])}(?!\w)")  # never part of a longer word
-            if len(whole.findall(f["fix"])) == 1:  # twice could mean the other one
-                f["fix"] = whole.sub(lambda _: changes[g["id"]], f["fix"])
 
 
 LEVELS = ["ready", "light_touch", "needs_work"]

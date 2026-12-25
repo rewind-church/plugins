@@ -820,6 +820,12 @@ def run_auto(parsed: dict) -> list[dict]:
     # a domain inside an email address is the email's finding, not a web address
     findings = [f for f in findings
                 if not (f["rule_id"] == "URL-1" and "@" + f["quote"] in segs[f["segment_id"]]["text"])]
+    # A semicolon fix retypes whole references, so it would type back a mistake another note corrects in one of
+    # them ("Roamns 5:8; Isaiah 59:2"). Leave the message to say it.
+    fixed = [(f["segment_id"], f["quote"]) for f in findings if f.get("fix") and f["rule_id"] != "SCR-10"]
+    findings = [{**f, "fix": None} if f["rule_id"] == "SCR-10"
+                and any(sid == f["segment_id"] and quote in f["quote"] for sid, quote in fixed) else f
+                for f in findings]
     # "S S" and "H H" in a calendar grid aren't doubled words
     findings = [f for f in findings if not (f["rule_id"] == "SPL-3" and len(f["quote"].split()[0]) == 1)]
     return collapse_repeats(findings)
