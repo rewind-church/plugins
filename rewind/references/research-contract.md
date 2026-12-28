@@ -45,7 +45,8 @@ Every tool and resource read consumes the token's request limits, including a ca
 - `rate_limited`: wait `retryAfterSeconds`, or about a minute if absent, then retry the same call once. Stop if refused again.
 - `daily_limit`: stop calling Rewind and explain that the request limit resets within 24 hours.
 - `auth_required`: reconnect using the user's authorized account, or replace their own revoked or expired token in **Studio → Settings → Connections**.
-- A validation error, `retryable: false`, or an error without a `code`: report the refusal, correct any named input issue, and do not loop.
+- A timeout (`retryable: true` without a `code`): say it took too long, then retry the same free call once, or narrow it by date or speaker. Stop if it fails again.
+- A validation error, `retryable: false`, or any other error without a `code`: report the refusal, correct any named input issue, and do not loop.
 
 Never repeat a confirmed synthesis after an uncertain failure other than an explicit `rate_limited` refusal. It may already have spent allowance. Do not mint credentials to evade a limit.
 

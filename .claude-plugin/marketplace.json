@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Official Rewind plugins for Claude. Research your church's recorded teaching with exact citations and the ten-tool MCP App, and check your church's publications against its own house style.",
-    "version": "0.6.4"
+    "version": "0.6.5"
   },
   "plugins": [
     {

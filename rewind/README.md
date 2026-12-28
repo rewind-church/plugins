@@ -1,6 +1,6 @@
 # Rewind for Claude
 
-Search your church's recorded teaching, read original context, and prepare a message with cited sources. Version 0.6.4 connects through browser sign-in with OAuth and selects Rewind's ten-tool MCP App catalog. The connection cannot create, edit, or delete sermon content. It saves selected source clips to your private Rewind history only when you ask.
+Search your church's recorded teaching, read original context, and prepare a message with cited sources. Version 0.6.5 connects through browser sign-in with OAuth and selects Rewind's ten-tool MCP App catalog. The connection cannot create, edit, or delete sermon content. It saves selected source clips to your private Rewind history only when you ask.
 
 ## Connect and install
 
@@ -95,7 +95,7 @@ Retrieval and stored artifacts use no metered Rewind synthesis. Search and sourc
 
 Draft-overlap checks may send up to three 500-character excerpts to OpenAI for embeddings on a cache miss. This path does not persist draft text. Derived vectors use hashed cache keys with a configurable 24-hour default. Material in Claude or another chosen client is also subject to that client's training, Memory, retention, and sharing controls.
 
-Rewind keeps a content-free record of each call (which tool, when, through which client and church, whether it worked, how long it took, and whether it used a paid AI model) for 90 days. It never contains your question or the result, and your church's administrators do not see it. What a paid answer cost is kept in Rewind's Studio spend records, which your church's administrators can see.
+Rewind keeps a content-free record of each call (which tool, when, through which client and church, whether it worked, how long it took, and whether it used a paid AI model) for 90 days. That record never contains your question or the result, and your church's administrators do not see it. What a paid answer cost is kept in Rewind's Studio spend records, which your church's administrators can see. Separately, the words you search, ask, trace or compare are saved with your Rewind account for up to 13 months, as they are when you search on your church's Rewind site. Each of these appears to your church's admins as a search: that it happened, when, and how many results came back, but not your words. The words appear to your church only without names, once at least three people there have searched the same ones. If you delete your account, the words stay for the rest of that time without the link to you.
 
 Tokens have burst limits, daily request limits, and daily spending caps. On `rate_limited`, wait `retryAfterSeconds` and retry once. On `daily_limit`, stop. On `auth_required`, reconnect with your own authorized account. Report other refusals without looping. Do not blindly repeat a confirmed synthesis after an uncertain failure.
 
