@@ -594,8 +594,8 @@ CALENDAR_GRID = re.compile(r"\bS M T W T F S\b")
 
 def check_numbers(seg) -> list[dict]:
     out = []
-    if seg["kind"] == "heading" or CALENDAR_GRID.search(seg["text"]):
-        return out
+    if seg["kind"] == "heading" or seg.get("picture_kind") == "chart" or CALENDAR_GRID.search(seg["text"]):
+        return out  # a chart label like "25 to 34 years old" isn't a sentence
     if seg.get("scripture") or len(VERSE_RUN.findall(seg["text"])) >= 2:
         return out  # "4 So Moses chiseled ... 5 Then the Lord came": verse numbers, not sentence starts
     for sm in re.finditer(r"(?:^|(?<=[.!?])\s+)(\d+)\b(?![:.,\d%])", seg["text"]):

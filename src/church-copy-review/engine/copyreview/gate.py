@@ -100,7 +100,7 @@ def merge(parsed: dict, engine_findings: list[dict], model_findings: list[dict],
             "page": seg.get("page"),
             **({"page_label": seg["page_label"]} if seg.get("page_label") else {}),
             "section": seg.get("section"),
-            **({"in_picture": True} if seg.get("picture") else {}),
+            **({"in_picture": seg.get("picture_kind", "picture")} if seg.get("picture") else {}),
             "source": source,
         })
 
@@ -177,6 +177,11 @@ def route(findings: list[dict], round_no: int, asked_for_review: bool, direct: b
     return "submitter"
 
 
+def inside(f: dict) -> str:
+    """What holds a finding's words: picture, chart or diagram. Reviews saved by 0.8.0 only say True."""
+    return "picture" if f["in_picture"] is True else f["in_picture"]
+
+
 def location(f: dict) -> str:
     parts = []
     label = f.get("page_label") or "page"
@@ -185,7 +190,7 @@ def location(f: dict) -> str:
     if f.get("section") and f["section"] not in ("Document", "Image", f"Page {f.get('page')}", f"Slide {f.get('page')}"):
         parts.append(f["section"])
     if f.get("in_picture"):
-        parts.append("in a picture")
+        parts.append(f"in a {inside(f)}")
     return ", ".join(parts)
 
 

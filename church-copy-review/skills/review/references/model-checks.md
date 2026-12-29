@@ -76,8 +76,11 @@ Other rules:
 - **EVT-1** (event pieces): only for invitations, cards, flyers and event emails. Quote the piece's first
   line or title and say what's missing: day, date with year, time, place, who's inviting, or how to respond.
 - **VOI-2** (consistent person): quote the first place the point of view switches.
-- **SPL-2** (wrong real word): typos that form real words ("nor" for "not", "stars" for "starts"), wrong
-  capitals mid-sentence ("Humanity Chose sin"), and wrong word forms ("youth lives" for "young lives").
+- **SPL-2** (typos the engine misses): typos that form real words ("nor" for "not", "stars" for "starts"), wrong
+  capitals mid-sentence ("Humanity Chose sin"), and wrong word forms ("youth lives" for "young lives"). The
+  engine doesn't spell-check words with capitals, because they may be names. Read every one letter by letter,
+  headlines in ALL CAPS, slide titles and chart labels included, and flag a misspelled word ("Febuary",
+  "Hospitalty Team", "VOLUTEER"). Leave names alone.
 - **LOC-1** (locations): flag abbreviations and informal room names; suggest the house form, like "Building A, Room 101".
 - **TTL-1** (titles): you can't see italics in plain text, so only flag a title when the text shows it in
   quotation marks or all caps where italics belong.

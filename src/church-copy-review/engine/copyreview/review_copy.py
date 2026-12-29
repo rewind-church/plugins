@@ -51,7 +51,7 @@ def comment_text(f: dict) -> str:
     fix = f" Suggested: “{f['fix']}”." if f.get("fix") else ""
     where = f"In the {f['section'].lower()}: " if f.get("section") in HEADER_FOOTER else ""
     if f.get("in_picture"):  # its words can't be highlighted, so say which ones
-        where += f"In the picture, “{f['quote']}”: "
+        where += f"In the {gate.inside(f)}, “{f['quote']}”: "
     return f"{where}{f['message']}{fix} [{f['id']} {f['rule_id']}{who}]"
 
 
@@ -245,7 +245,7 @@ def write_text_copy(src: Path, dst: Path, parsed: dict, findings: list[dict], su
             last_page = seg["page"]
         picture = (seg["picture"], seg["page"]) if seg.get("picture") else None
         if picture and picture != last_picture:
-            d.add_paragraph().add_run("Words in a picture:").italic = True
+            d.add_paragraph().add_run(f"Words in a {seg.get('picture_kind', 'picture')}:").italic = True
         last_picture = picture
         p = d.add_heading(seg["text"], level=3) if seg["kind"] == "heading" else d.add_paragraph(seg["text"])
         paras[seg["id"]] = p._p

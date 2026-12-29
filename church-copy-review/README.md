@@ -107,6 +107,8 @@ Words in a picture are checked like any other words, whether the picture is the 
 sits inside a Word, PowerPoint or PDF file. Claude reads each picture twice; where the two readings disagree, it
 looks again before checking. A note about a picture quotes the words it means, since they can't be highlighted.
 
+The words in Word and PowerPoint charts and SmartArt are checked too.
+
 What it can't do:
 
 - Open Photoshop, Illustrator, InDesign, Canva or HEIC files. Save those as a PDF, JPEG or PNG first.
@@ -115,7 +117,7 @@ What it can't do:
 - Read more than 20 different pictures in one piece. It reads the largest ones, and the first note names the rest.
   PDF pages that are all picture don't count toward the 20.
 - Read picture stamps and drawings someone added to a PDF as comments.
-- Read the words in charts and SmartArt in Word and PowerPoint. Save the piece as a PDF to have those checked.
+- Check a chart's numbers in Word or PowerPoint, or how a chart looks. It checks a chart's words: titles, labels and names (the first 500).
 - Judge the look of a picture inside a Word or PowerPoint file, only its words. Design checks need a PDF, JPEG or
   PNG.
 - Review a photo with no words as a piece of its own.
