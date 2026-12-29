@@ -26,6 +26,8 @@ MIN_INCHES = 0.75  # smaller both ways is an icon or a bullet
 MIN_LETTERS, MIN_OUTLINE = 3, 15  # lettering drawn as shapes: this many letter-like shapes, or one this detailed
 BACKINGS = (255, 60, 128, 190)  # greys to put behind a see-through picture, in order of preference
 MAX_LABELS = 500  # different labels read from one chart or SmartArt graphic
+MAX_GRAPHICS, MAX_GRAPHIC_BYTES, MAX_ALL_LABELS = 100, 50_000_000, 5_000  # charts and SmartArt in a whole piece
+TOO_MANY_GRAPHICS = "the piece has more charts than it reads at once"
 PLAIN_NUMBER = re.compile(r"[\d\s.,%$()+-]*")
 FIELDS = ("CELLRANGE", "CELLREF", "CATEGORYNAME", "SERIESNAME", "VALUE", "XVALUE", "YVALUE", "PERCENTAGE", "BUBBLESIZE")
 TOO_MANY = "the piece has more pictures than it reads at once"
@@ -70,13 +72,42 @@ class _Opener:
     a count, not a clock, so a second look at the same file finds the same pictures."""
 
     def __init__(self):
-        self.different = self.pixels = 0
+        self.different = self.pixels = self.bytes = self.labels = 0
         self.done: dict = {}
+        self.graphics: dict = {}
 
     def spend(self, pixels: float):
         self.pixels += pixels
         if self.different >= MAX_OPENED or self.pixels > MAX_OPENED_PIXELS:
             raise ValueError(TOO_MANY)
+
+    def graphic(self, target, kind: str) -> tuple[list[str], list[tuple]]:
+        """The words of a chart or SmartArt part, and (part, element) for whatever in it can hold pictures."""
+        from lxml import etree
+
+        def tree(part):
+            self.bytes += len(part.blob)
+            if len(self.graphics) > MAX_GRAPHICS or self.bytes > MAX_GRAPHIC_BYTES:
+                raise ValueError(TOO_MANY_GRAPHICS)
+            return etree.fromstring(part.blob, etree.XMLParser(resolve_entities=False, no_network=True))
+
+        key = str(target.partname)
+        if key not in self.graphics:
+            self.graphics[key] = ValueError("the checker couldn't open it")
+            try:
+                root = tree(target)
+                words, drawn = _chart_words(root) if kind == "chart" else _diagram_words(root), [(target, root)]
+                for rel in target.rels.values():  # text boxes and pictures someone put on top of the chart
+                    if kind == "chart" and rel.reltype.endswith("/chartUserShapes"):
+                        drawn.append((rel.target_part, tree(rel.target_part)))
+                        words += _paragraphs(drawn[-1][1])
+                self.graphics[key] = words, drawn
+            except Exception as e:  # noqa: BLE001 - one bad chart never stops a review
+                if str(e) == TOO_MANY_GRAPHICS:
+                    self.graphics[key] = e
+        if isinstance(self.graphics[key], Exception):
+            raise self.graphics[key]
+        return self.graphics[key]
 
     def __call__(self, part, crop) -> bytes:
         key = (str(part.partname), *crop)
@@ -243,12 +274,11 @@ class _Graphic:
     kind: str
     words: list[str] | None = None  # None when they can't be reached
     drawn: list[tuple] = field(default_factory=list)  # (part, element) that can hold pictures
+    problem: str = "the checker couldn't open it"
 
 
-def _graphics(part, root) -> list[_Graphic]:
+def _graphics(opener, part, root) -> list[_Graphic]:
     """Every chart and SmartArt graphic under root."""
-    from lxml import etree
-
     out = []
     for el in root.iter(*GRAPHICS):
         if (any(isinstance(a.tag, str) and a.tag.endswith("}Fallback") for a in el.iterancestors())
@@ -258,17 +288,9 @@ def _graphics(part, root) -> list[_Graphic]:
         g = _Graphic(el, kind)
         out.append(g)
         try:
-            target = part.rels[el.get(key)].target_part
-            safe = etree.XMLParser(resolve_entities=False, no_network=True)
-            tree = etree.fromstring(target.blob, safe)
-            words, drawn = _chart_words(tree) if kind == "chart" else _diagram_words(tree), [(target, tree)]
-            for rel in target.rels.values():  # text boxes and pictures someone put on top of the chart
-                if kind == "chart" and rel.reltype.endswith("/chartUserShapes"):
-                    drawn.append((rel.target_part, etree.fromstring(rel.target_part.blob, safe)))
-                    words += _paragraphs(drawn[-1][1])
-            g.words, g.drawn = words, drawn
-        except Exception:  # noqa: BLE001 - one bad chart never stops a review
-            pass
+            g.words, g.drawn = opener.graphic(part.rels[el.get(key)].target_part, kind)
+        except Exception as e:  # noqa: BLE001 - linked, missing or damaged
+            g.problem = TOO_MANY_GRAPHICS if str(e) == TOO_MANY_GRAPHICS else g.problem
     return out
 
 
@@ -278,7 +300,7 @@ def _small(cx, cy) -> bool:
 
 def _office(opener, part, root, size, **place):
     """The pictures, charts and SmartArt under root, and the pictures inside those charts and SmartArt."""
-    graphics = _graphics(part, root)
+    graphics = _graphics(opener, part, root)
     broken = [g.el for g in graphics if g.words is None]
     offered: list = []
     yield from _office_pictures(opener, part, root, size, broken, offered, **place)
@@ -288,9 +310,13 @@ def _office(opener, part, root, size, **place):
             choice = next((a for a in g.el.iterancestors() if isinstance(a.tag, str) and a.tag.endswith("}Choice")), None)
             backup = [] if choice is None else [e for c in choice.itersiblings() for e in c.iter(A + "blip", V + "imagedata")]
             if not any(e in offered for e in backup):  # and no backup picture of it either
-                yield Picture(**thing, problem="the checker couldn't open it")
+                yield Picture(**thing, problem=g.problem)
             continue
         said = [w for w in dict.fromkeys(" ".join(w.split()) for w in g.words) if any(c.isalnum() for c in w)]
+        opener.labels += min(len(said), MAX_LABELS)
+        if opener.labels > MAX_ALL_LABELS:
+            yield Picture(**thing, problem=TOO_MANY_GRAPHICS)
+            continue
         if said:
             yield Picture(**thing, said=said[:MAX_LABELS])
         if len(said) > MAX_LABELS:

@@ -295,6 +295,32 @@ def test_a_chart_with_too_many_labels_says_so(ws, monkeypatch):
     assert len(words(prep)) == 3 and "first 2" in prep["pictures_not_read"][0]["why"]
 
 
+def test_a_file_full_of_charts_stops_being_read_and_one_chart_is_opened_once(ws, monkeypatch):
+    opened = []
+    real = pictures._chart_words
+    monkeypatch.setattr(pictures, "_chart_words", lambda root: opened.append(1) or real(root))
+    xml = chart_xml(ws, ["Kids", "Students"])
+
+    def again(d):
+        placed(xml)(d)
+        import copy
+
+        for _ in range(9):
+            d.element.body.insert(1, copy.deepcopy(d.paragraphs[-1]._p))
+    core.prepare(str(word(ws, "Hello.", again)), str(ws))
+    assert len(opened) == 1
+    monkeypatch.setattr(pictures, "MAX_ALL_LABELS", 8)  # two of the ten, at four labels each
+    prep = core.prepare(str(word(ws, "Hello.", again, name="b.docx")), str(ws))
+    assert words(prep).count("Kids") == 2 and len(prep["pictures_not_read"]) == 8
+    monkeypatch.undo()
+    monkeypatch.setenv("COPY_REVIEW_DATA", str(ws.parent / "data"))
+    for limit, value in (("MAX_GRAPHICS", 2), ("MAX_GRAPHIC_BYTES", int(len(xml) * 2.5))):
+        with monkeypatch.context() as m:
+            m.setattr(pictures, limit, value)
+            prep = core.prepare(str(word(ws, "Hello.", placed(xml), placed(xml), placed(xml), name=f"{limit}.docx")), str(ws))
+            assert words(prep).count("Kids") == 2 and "more charts" in prep["pictures_not_read"][0]["why"]
+
+
 def test_smartart_on_a_slide(ws):
     from pptx import Presentation
     from pptx.opc.package import Part as SlidePart
