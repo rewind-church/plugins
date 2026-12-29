@@ -188,7 +188,7 @@ def test_only_so_many_pictures_are_read_and_the_rest_are_named(ws, monkeypatch):
     monkeypatch.setattr(pictures, "MAX_PICTURES", 2)
     path = word(ws, "Hello.", art("a"), art("b"), art("c"))
     prep = read(path, ws, "a", "b")
-    assert "only 2 pictures" in prep["pictures_not_read"][0]["why"]
+    assert pictures.TOO_MANY in prep["pictures_not_read"][0]["why"]
 
 
 def test_powerpoint_slide_that_is_all_picture(ws):
@@ -475,3 +475,106 @@ def test_a_logo_over_different_tables_is_read_once(ws):
         page.draw_rect(pymupdf.Rect(40, 200 + 50 * n, 560, 220 + 50 * n), fill=(0.8, 0.8, 0.8))
 
     assert len(core.prepare(str(pdf(ws, build, pages=3)), str(ws))["pictures"]) == 1
+
+
+def test_a_huge_file_stops_being_opened_and_one_picture_is_opened_once(ws, monkeypatch):
+    opened = []
+    real = pictures._flat
+    monkeypatch.setattr(pictures, "_flat", lambda img, crop=(0, 0, 0, 0): opened.append(1) or real(img, crop))
+    monkeypatch.setattr(pictures, "MAX_OPENED", 3)
+    same = art("Same")
+    out = core.prepare(str(word(ws, "Hello.", same, same, same, *[art(str(i)) for i in range(6)])), str(ws))
+    assert len(opened) == 3 and len(out["pictures"]) == 3
+    assert core.prepare(str(ws / "Submissions" / "flyer.docx"), str(ws))["pictures"][0]["id"] == out["pictures"][0]["id"]
+
+
+def test_a_repeated_picture_does_not_hide_a_different_mistake(ws):
+    from pptx.util import Inches
+
+    def last(s):
+        s.shapes.add_picture(io.BytesIO(art()), 0, 0, Inches(5))
+        s.shapes.title.text = "Galations 2:20"
+
+    path = slides(ws, *[lambda s: s.shapes.add_picture(io.BytesIO(art()), 0, 0, Inches(5))] * 3, last)
+    found = [f for f in read(path, ws, "Roamns 5:8")["engine_findings"] if f["rule_id"] == "SCR-5"]
+    assert [f["quote"].split()[0] for f in found].count("Roamns") == 3
+    assert "Galations" in " ".join(f["quote"] for f in found)
+    assert "1 more place" in " ".join(f["message"] for f in found if "Roamns" in f["quote"])
+
+
+def test_a_picture_in_a_word_text_box_is_found_once(ws):
+    from lxml import etree
+
+    def box(d):
+        d.add_picture(io.BytesIO(art()), width=914400 * 4)
+        inner = d.paragraphs[-1]._p
+        outer = d.add_paragraph()._p
+        holder = etree.SubElement(etree.SubElement(outer, pictures.W + "r"), pictures.W + "txbxContent")
+        holder.append(inner)
+
+    prep = read(word(ws, "Hello.", box), ws, "Roamns 5:8")
+    assert len([s for s in prep["segments"] if s["text"] == "Roamns 5:8"]) == 1
+
+
+def test_pages_that_are_all_picture_are_all_read_and_noted_on_their_own_page(ws, monkeypatch):
+    monkeypatch.setattr(pictures, "MAX_PICTURES", 1)
+
+    def build(page, n):
+        if n == 0:
+            page.insert_text((60, 90), "Cover")
+        else:
+            page.insert_image(page.rect, stream=art(f"Page {n}"))
+
+    prep = read(pdf(ws, build, pages=5), ws, *["Roamns 5:8"] * 4)
+    assert not prep.get("pictures_not_read")
+    assert sorted({s["page"] for s in prep["segments"]}) == [1, 2, 3, 4, 5]
+    pages = {s["id"]: s["page"] for s in prep["segments"]}
+    low = [f for f in prep["engine_findings"] if "page 2" in f["message"]]
+    assert low and all(pages[f["segment_id"]] == 2 for f in low)
+
+
+def test_a_page_whose_only_words_are_a_typed_note_is_read(ws):
+    import pymupdf
+
+    def build(page, n):
+        if n == 0:
+            page.insert_text((60, 90), "Cover")
+        else:
+            page.add_freetext_annot(pymupdf.Rect(50, 50, 400, 120), "Roamns 5:8", fontsize=30)
+
+    prep = core.prepare(str(pdf(ws, build, pages=2)), str(ws))
+    assert "SCR-5" in rules(prep)  # a typed note is text already
+
+
+def test_the_largest_pictures_are_read_first_and_a_repeated_logo_is_no_burden(ws, monkeypatch):
+    import pymupdf
+    from docx.shared import Inches
+
+    monkeypatch.setattr(pictures, "MAX_PICTURES", 1)
+    monkeypatch.setattr(pictures, "MAX_OPENED", 2)
+    small = lambda d: d.add_picture(io.BytesIO(art("Small photo")), width=Inches(1))
+    path = word(ws, "Hello.", small, art("Sunday 10 AM"))
+    prep = core.prepare(str(path), str(ws))
+    assert [p["id"].split("-")[0] for p in prep["pictures"]] == ["2"]
+
+    def build(page, n):
+        page.insert_text((60, 650), f"Page {n}", fontsize=20)
+        page.insert_image(pymupdf.Rect(100, 100, 400, 266), stream=art("Logo"))
+
+    prep = read(pdf(ws, build, pages=5), ws, "Maple Grove")
+    assert not prep.get("pictures_not_read")
+
+
+def test_template_art_a_slide_hides_is_not_read(ws):
+    from pptx.util import Inches
+
+    def template(s):
+        rid = s.slide_layout.part.relate_to(
+            s.part.package.get_or_add_image_part(io.BytesIO(art("Template"))),
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image")
+        pic = s.shapes.add_picture(io.BytesIO(art("Other")), 0, 0, Inches(5))._element
+        next(pic.iter(pictures.A + "blip")).set(pictures.R + "embed", rid)
+        s.slide_layout.shapes._spTree.append(pic)
+        s._element.set("showMasterSp", "0")
+
+    assert core.prepare(str(slides(ws, template)), str(ws))["status"] == "ready"

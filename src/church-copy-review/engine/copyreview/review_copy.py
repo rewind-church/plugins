@@ -243,9 +243,10 @@ def write_text_copy(src: Path, dst: Path, parsed: dict, findings: list[dict], su
         if seg.get("page_label") == "slide" and seg["page"] != last_page:
             d.add_heading(f"Slide {seg['page']}", level=2)
             last_page = seg["page"]
-        if seg.get("picture") and seg["picture"] != last_picture:
+        picture = (seg["picture"], seg["page"]) if seg.get("picture") else None
+        if picture and picture != last_picture:
             d.add_paragraph().add_run("Words in a picture:").italic = True
-        last_picture = seg.get("picture")
+        last_picture = picture
         p = d.add_heading(seg["text"], level=3) if seg["kind"] == "heading" else d.add_paragraph(seg["text"])
         paras[seg["id"]] = p._p
     index = {id(p): i for i, p in enumerate(docx_paragraphs(d))}

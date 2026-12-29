@@ -112,9 +112,9 @@ What it can't do:
 - Open Photoshop, Illustrator, InDesign, Canva or HEIC files. Save those as a PDF, JPEG or PNG first.
 - Read words too small or blurry to make out, pictures linked from outside the file, or some older picture types
   (EMF, WMF). The first note in the review copy names each picture it couldn't read, so a person can.
-- Read more than 20 different pictures in one piece. It reads the most detailed ones, and the first note names the
-  rest.
-- Read comments and stamps someone already added to a PDF.
+- Read more than 20 different pictures in one piece. It reads the largest ones, and the first note names the rest.
+  PDF pages that are all picture don't count toward the 20.
+- Read picture stamps and drawings someone added to a PDF as comments.
 - Read the words in charts and SmartArt in Word and PowerPoint. Save the piece as a PDF to have those checked.
 - Judge the look of a picture inside a Word or PowerPoint file, only its words. Design checks need a PDF, JPEG or
   PNG.

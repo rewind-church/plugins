@@ -831,7 +831,7 @@ def run_auto(parsed: dict) -> list[dict]:
                 for f in findings]
     # "S S" and "H H" in a calendar grid aren't doubled words
     findings = [f for f in findings if not (f["rule_id"] == "SPL-3" and len(f["quote"].split()[0]) == 1)]
-    return collapse_repeats(findings)
+    return collapse_repeats(findings, {s["id"]: s.get("picture") for s in segments})
 
 
 REPEAT_LIMIT = 3
@@ -850,27 +850,27 @@ def _fonts_summary(findings: list[dict]) -> list[dict]:
     return [first if f is typ[0] else f for f in findings if f["rule_id"] != "TYP-1" or f is typ[0]]
 
 
-def collapse_repeats(findings: list[dict]) -> list[dict]:
+def collapse_repeats(findings: list[dict], picture_of: dict | None = None) -> list[dict]:
     """The same fix repeated through a document (hyphens in every verse range, one font everywhere) is
-    marked three times, and the third note says how many more there are, like a copy editor's "throughout"."""
+    marked three times, and the third note says how many more there are, like a copy editor's "throughout".
+    One mistake in a picture used in many places (picture_of: segment id to picture) counts once toward its
+    rule's three, so it can't crowd out a different mistake."""
     findings = _fonts_summary(findings)
-    out, seen = [], {}
-    for f in findings:
-        key = f["rule_id"]
-        n = seen.get(key, 0) + 1
-        seen[key] = n
-        if n <= REPEAT_LIMIT:
-            out.append(f)
-    total = {}
-    for f in findings:
-        key = f["rule_id"]
-        total[key] = total.get(key, 0) + 1
-    last = {}
-    for f in out:
-        key = f["rule_id"]
-        last[key] = f
-    for key, f in last.items():
-        more = total[key] - REPEAT_LIMIT
-        if more > 0:
-            f["message"] = f"{f['message']} The same applies in {more} more place{'s' if more != 1 else ''} in this document."
-    return out
+    rules: dict[str, dict] = {}
+    for i, f in enumerate(findings):
+        pic = (picture_of or {}).get(f["segment_id"])
+        same = (pic, f["quote"], f.get("fix"), f["message"]) if pic else i
+        rules.setdefault(f["rule_id"], {}).setdefault(same, []).append(i)
+    keep, more = set(), {}
+    for groups in rules.values():
+        shown = list(groups.values())[:REPEAT_LIMIT]
+        for places in shown:
+            keep.update(places[:REPEAT_LIMIT])
+            more[places[:REPEAT_LIMIT][-1]] = len(places[REPEAT_LIMIT:])
+        last = max(places[:REPEAT_LIMIT][-1] for places in shown)
+        more[last] += sum(len(places) for places in list(groups.values())[REPEAT_LIMIT:])
+    for i, n in more.items():
+        if n:
+            f = findings[i]
+            f["message"] = f"{f['message']} The same applies in {n} more place{'s' if n != 1 else ''} in this document."
+    return [f for i, f in enumerate(findings) if i in keep]
