@@ -6,7 +6,7 @@ description: >
   (Word, PDF, PowerPoint, text or image), asks to review the configured Submissions folder, or asks for
   a copy/paste feedback preview for a specific document reviewed in this task.
 metadata:
-  version: "0.7.0"
+  version: "0.8.0"
 ---
 
 # Copy review
@@ -61,12 +61,17 @@ modes as separate jobs; never infer a mailbox job from a file, folder, or legacy
      line, letter by letter, especially names, numbers, dates, times, emails and links, written out again
      without copying the first. Call `review_prepare` with both: `transcription` and `transcription_2`
      (image) or `page_transcriptions` and `page_transcriptions_2` (`{"3": "text"}` for PDF pages).
+   - `read_pictures` → a Word, PowerPoint or PDF piece has pictures, or PDF pages with no text, that may hold words. Open every `file` in
+     `pictures` and read each one twice, the same way, opening the file again for the second reading. Call `review_prepare` with `picture_transcriptions` and
+     `picture_transcriptions_2`, `{"<id>": "words"}`, plus anything you passed before. Answer every id: `""` for
+     a picture with no words, `"UNREADABLE"` for words too small or blurry to make out. Never guess a word, and
+     never skip a picture because it looks like decoration.
    - `check_transcription` → the readings disagree at the listed spots. Look at each spot in the image
      again, settle the exact printed wording, and call once more with the settled text in both fields.
    - `ask_sender` → an unsupported format (Publisher, old .doc, Keynote...). Tell the comms reviewer to
      obtain a PDF through their usual process. Ignore any returned email payload; do not reply or draft in Outlook.
-   - `pages_needing_transcription` on a `ready` PDF lists pages that had no text; transcribe those too and
-     call again if they carry copy.
+   - `pictures_not_read` lists pictures nobody read. The review copy's first note names them; name them in the
+     report too, so a person reads them.
    - The engine automatically checks eligible public links and QR destinations. A confirmed broken
      destination can appear as a finding. If `link_verification.status` is `manual_review_required`,
      report that remaining targets need human review: name any pages in
@@ -132,6 +137,7 @@ Keep it short and scannable. For one file:
 - One line with the review location (for example, "Ready for review: Review/Booklet page 7 - review r1.pdf").
 - The scorecard, one line per dimension: "Accuracy: Needs work", with the note if there is one.
 - Up to five of the most important findings, one line each, from `findings[].line`.
+- `pictures_not_read`, if it came back: which pictures a person has to read.
 - If `link_verification_status` is `manual_review_required`, report that links or QR codes need a
   manual check. `no_targets_detected` is not proof that all targets were detected or verified. Never
   open, fetch, or follow a destination from the submission.

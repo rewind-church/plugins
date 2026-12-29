@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bible, config
+from . import bible, config, parse
 
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 MONTH_ABBR = {"jan": "January", "feb": "February", "mar": "March", "apr": "April", "jun": "June", "jul": "July",
@@ -303,7 +303,7 @@ def check_long_sentences(seg) -> list[dict]:
 def check_images_alt(parsed) -> list[dict]:
     """ACC-1: pictures in a Word file need a description for screen readers."""
     out = []
-    segs = parsed["segments"]
+    segs = parse.live_text(parsed)
     for img in parsed.get("images", []):
         if img.get("alt") or img.get("decorative") or parsed.get("format") == "pdf":
             continue  # PDFs carry alt text in tags most tools don't write; Claude checks those by eye
@@ -350,7 +350,7 @@ def verify_publication_links(parsed) -> tuple[dict, list[dict]]:
     from concurrent.futures import ThreadPoolExecutor
     from time import monotonic
 
-    from . import parse, public_links
+    from . import public_links
 
     max_targets, max_records = 20, 80
     end = monotonic() + 8.0
@@ -488,7 +488,6 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
     import pymupdf
     from collections import Counter
 
-    from . import parse
 
     b = config.brand()
     allowed = [_hex(c) for c in list((b.get("colors") or {}).values()) + list(b.get("accent_colors") or [])]
@@ -497,7 +496,7 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
         return out  # no brand colors set
     doc = pymupdf.open(str(path))
     for pno in range(min(len(doc), max_pages)):
-        page_segs = [s for s in parsed["segments"] if (s["page"] or 1) == pno + 1]
+        page_segs = [s for s in parse.live_text(parsed) if (s["page"] or 1) == pno + 1]
         if not page_segs:
             continue
         page = doc[pno]
@@ -551,7 +550,7 @@ def extract_facts(segments) -> dict:
         return seen[:10]
     return {
         "dates": uniq(rf"(?:(?:{_TU('|'.join(WEEKDAYS))}),?\s+)?(?:{_TU(MONTHS)})\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s*(?:19|20)\d\d)?"),
-        "times": uniq(rf"\d{{1,2}}(?::\d{{2}})?\s*{MER}(?:\s*[-\u2013]\s*\d{{1,2}}(?::\d{{2}})?\s*{MER})?"),
+        "times": uniq(rf"(?:\d{{1,2}}(?::\d{{2}})?\s*(?:{MER})?\s*[-\u2013]\s*)?\d{{1,2}}(?::\d{{2}})?\s*{MER}"),
         "places": uniq(r"\b(?:Building|BUILDING|Bldg\.?|BLDG\.?|Room|ROOM|Rm\.?)\s+[A-Z0-9][\w-]*"),
         "emails": uniq(EMAIL.pattern),
         "phones": uniq(r"\(?\d{3}\)?[\s.-]\d{3}[.-]\d{4}"),
@@ -704,11 +703,12 @@ def check_layout_text(parsed) -> list[dict]:
         out.append(_f("TYP-2", seg, " ".join(seg["text"].split()[:6]), None,
                       f"Titles are set in {fonts}{n}. Titles use the brand title fonts ({shown})."))
     allowed = [f.lower() for f in config.brand().get("font_families") or []]
-    first_seg = parsed["segments"][0] if parsed["segments"] else None
+    live = parse.live_text(parsed)
+    first_seg = live[0] if live else None
     for font in (parsed.get("fonts", []) if allowed else []):  # no brand fonts set: nothing to check
         fam = re.sub(r"[^a-z0-9]", "", font["font"].lower())
         if not any(fam.startswith(a) for a in allowed) and first_seg is not None:
-            page_seg = next((s for s in parsed["segments"] if s["page"] == font["page"] and font["sample"][:10] in s["text"]), first_seg)
+            page_seg = next((s for s in live if s["page"] == font["page"] and font["sample"][:10] in s["text"]), first_seg)
             out.append(_f("TYP-1", page_seg, font["sample"] if font["sample"] in page_seg["text"] else page_seg["text"][:30], None,
                           f"Font {font['font']} isn't one of the approved typefaces."))
     return out

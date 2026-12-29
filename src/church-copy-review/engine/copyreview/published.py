@@ -12,6 +12,7 @@ import datetime as dt
 import re
 
 from . import config
+from .parse import live_text
 from .checks import EMAIL, MER, MONTHS, WEEKDAYS, _color_name, _f, _hex, _mer, _parse_clock
 
 MONTH_LIST = MONTHS.split("|")
@@ -33,7 +34,7 @@ PRINT_DPI_MIN = 150
 
 
 def _seg_near(parsed, page=None, p_index=None) -> dict | None:
-    segs = parsed["segments"]
+    segs = live_text(parsed)
     if not segs:
         return None
     if p_index is not None:
@@ -319,7 +320,7 @@ def check_text_colors(parsed) -> list[dict]:
         off.append(c)
     if not off:
         return []
-    seg = _seg_near(parsed, p_index=off[0].get("p_index")) if off[0].get("p_index") is not None else parsed["segments"][0]
+    seg = _seg_near(parsed, p_index=off[0].get("p_index")) if off[0].get("p_index") is not None else live_text(parsed)[0]
     names = ", ".join(f"{_color_name(_hex(c['hex']))} {c['hex'].lower()} (“{c['sample'][:24]}”)" for c in off[:4])
     return [_f("CLR-1", seg, _lead(seg), None, f"Text colors outside the brand palette: {names}.")]
 

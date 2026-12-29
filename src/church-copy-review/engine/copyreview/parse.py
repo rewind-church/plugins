@@ -78,6 +78,12 @@ def _empty(fmt: str, **extra) -> dict:
             "images": [], "links": [], "qr_codes": [], "text_colors": [], "print": {}, **extra}
 
 
+def live_text(parsed: dict) -> list[dict]:
+    """The segments that are text in the file, for placing notes about the file itself (a font, a missing
+    description). Such a note mustn't quote words from inside a picture unless there's nothing else."""
+    return [s for s in parsed["segments"] if not s.get("picture")] or parsed["segments"]
+
+
 # ---------------------------------------------------------------- QR codes
 
 

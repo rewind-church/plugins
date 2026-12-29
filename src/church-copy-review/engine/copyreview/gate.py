@@ -100,6 +100,7 @@ def merge(parsed: dict, engine_findings: list[dict], model_findings: list[dict],
             "page": seg.get("page"),
             **({"page_label": seg["page_label"]} if seg.get("page_label") else {}),
             "section": seg.get("section"),
+            **({"in_picture": True} if seg.get("picture") else {}),
             "source": source,
         })
 
@@ -183,6 +184,8 @@ def location(f: dict) -> str:
         parts.append(f"{label} {f['page']}")
     if f.get("section") and f["section"] not in ("Document", "Image", f"Page {f.get('page')}", f"Slide {f.get('page')}"):
         parts.append(f["section"])
+    if f.get("in_picture"):
+        parts.append("in a picture")
     return ", ".join(parts)
 
 

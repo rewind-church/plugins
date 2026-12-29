@@ -35,6 +35,14 @@ def ws(tmp_path):
     return w
 
 
+def prepare(f, ws):
+    """Prepare a piece whose pictures hold no words (tests/test_pictures.py covers the ones that do)."""
+    out = core.prepare(str(f), str(ws))
+    if out["status"] == "read_pictures":
+        out = core.prepare(str(f), str(ws), picture_transcriptions={p["id"]: "" for p in out["pictures"]})
+    return out
+
+
 @pytest.fixture()
 def net(monkeypatch):
     """A fake internet: every link opens unless it's listed as missing; some redirect."""
@@ -241,7 +249,7 @@ def test_qr_code_that_doesnt_open_holds_the_piece(ws, net):
     f = ws / "Submissions" / "Card.pdf"
     make_pdf(f, qr="https://example.org/campp", printed="example.org/camp")
     net["missing"].add("https://example.org/campp")
-    prep = core.prepare(str(f), str(ws))
+    prep = prepare(f, ws)
     assert [q["target"] for q in prep["link_verification"]["qr_codes"]] == ["https://example.org/campp"]
     qr1 = next(x for x in prep["engine_findings"] if x["rule_id"] == "QR-1")
     assert "returned HTTP 404" in qr1["message"]
@@ -254,19 +262,19 @@ def test_qr_code_that_goes_somewhere_else(ws, net):
     f = ws / "Submissions" / "Card.pdf"
     make_pdf(f, qr="https://bit.ly/abc", printed="example.org/camp")
     net["redirects"]["https://bit.ly/abc"] = "https://example.org/retreat"
-    prep = core.prepare(str(f), str(ws))
+    prep = prepare(f, ws)
     qr2 = next(x for x in prep["engine_findings"] if x["rule_id"] == "QR-2")
     assert "different destinations" in qr2["message"]
     net["redirects"]["https://bit.ly/abc"] = "https://example.org/camp"
     f2 = ws / "Submissions" / "Card 2.pdf"
     make_pdf(f2, qr="https://bit.ly/abc", printed="example.org/camp")
-    assert "QR-2" not in rules(core.prepare(str(f2), str(ws)))
+    assert "QR-2" not in rules(prepare(f2, ws))
 
 
 def test_print_readiness(ws, net):
     f = ws / "Submissions" / "Poster.pdf"
     make_pdf(f, lowres_edge=True)
-    prep = core.prepare(str(f), str(ws))
+    prep = prepare(f, ws)
     found = {x["rule_id"]: x["message"] for x in prep["engine_findings"]}
     assert re.search(r"prints at about 3\d dpi", found["PRN-1"])
     assert "no bleed" in found["PRN-2"]

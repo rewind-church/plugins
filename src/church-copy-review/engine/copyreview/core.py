@@ -7,7 +7,7 @@ import unicodedata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import __version__, checks, config, gate, parse, published, review_copy, tracker, tuning, unattended
+from . import __version__, checks, config, gate, parse, pictures, published, review_copy, tracker, tuning, unattended
 from .state import Store, is_link as _is_link, now, real_path, resolve_workspace
 
 MAX_MODEL_CASES = 3
@@ -138,7 +138,8 @@ TRANSCRIBE = ("This file has no text layer. Read the image(s) twice and pass bot
               "page_transcriptions_2 (PDF pages).")
 
 
-def _transcription_check(transcription, transcription_2, page_transcriptions, page_transcriptions_2) -> list[dict]:
+def _transcription_check(transcription, transcription_2, page_transcriptions, page_transcriptions_2,
+                         picture_transcriptions=None, picture_transcriptions_2=None) -> list[dict]:
     """Where the two readings of an image disagree."""
     diffs = []
     if transcription and transcription_2:
@@ -147,23 +148,31 @@ def _transcription_check(transcription, transcription_2, page_transcriptions, pa
         second = (page_transcriptions_2 or {}).get(str(pg)) or (page_transcriptions_2 or {}).get(pg)
         if text and second:
             diffs += [{"page": int(pg), **d} for d in parse.transcription_differences(text, second)]
+    for pid, text in (picture_transcriptions or {}).items():
+        second = (picture_transcriptions_2 or {}).get(pid)
+        if second is not None:  # one reading found words and the other none is a difference too
+            diffs += [{"picture": pid, **d} for d in parse.transcription_differences(text, second)]
     return diffs
 
 
 def prepare(file_path: str, workspace: str = "", transcription: str = "", page_transcriptions: dict | None = None,
-            transcription_2: str = "", page_transcriptions_2: dict | None = None) -> dict:
+            transcription_2: str = "", page_transcriptions_2: dict | None = None,
+            picture_transcriptions: dict | None = None, picture_transcriptions_2: dict | None = None) -> dict:
     path = Path(file_path).expanduser().resolve()
     path = real_path(path, _workspace(workspace, str(path)))
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
     store = Store(_route(_workspace(workspace, str(path)), path, file_path))
     with unattended.attempt(store, path):
-        return _prepare(store, path, transcription, page_transcriptions, transcription_2, page_transcriptions_2)
+        return _prepare(store, path, transcription, page_transcriptions, transcription_2, page_transcriptions_2,
+                        picture_transcriptions or {}, picture_transcriptions_2 or {})
 
 
-def _prepare(store, path: Path, transcription, page_transcriptions, transcription_2, page_transcriptions_2) -> dict:
+def _prepare(store, path: Path, transcription, page_transcriptions, transcription_2, page_transcriptions_2,
+             picture_transcriptions, picture_transcriptions_2) -> dict:
     doc_id = store.file_fingerprint(path)
-    diffs = _transcription_check(transcription, transcription_2, page_transcriptions, page_transcriptions_2)
+    diffs = _transcription_check(transcription, transcription_2, page_transcriptions, page_transcriptions_2,
+                                 picture_transcriptions, picture_transcriptions_2)
     if diffs:
         _log(store, "transcription_checked", file=path.name, differences=len(diffs))
         return {
@@ -171,7 +180,7 @@ def _prepare(store, path: Path, transcription, page_transcriptions, transcriptio
             "differences": diffs,
             "instructions": "Your two readings disagree at these spots. Look at each spot in the image again and "
                             "settle the exact printed wording (keep the piece's own typos). Then call review_prepare "
-                            "with the settled text as both transcription and transcription_2 (or both page sets).",
+                            "with the settled text as both transcription and transcription_2 (or both page or picture sets).",
         }
     try:
         parsed = parse.parse(path, transcription, page_transcriptions)
@@ -194,6 +203,12 @@ def _prepare(store, path: Path, transcription, page_transcriptions, transcriptio
             "pages": parsed["needs_transcription"],
             "instructions": TRANSCRIBE,
         }
+    found = pictures.find(path, parsed)
+    waiting = pictures.unread(found, picture_transcriptions)
+    if waiting:
+        return {"status": "read_pictures", "pictures": pictures.export(waiting, store.pages, doc_id),
+                "instructions": pictures.READ}
+    pictures.add_words(parsed, found, picture_transcriptions)
     engine = checks.run_auto(parsed) + checks.check_colors(path, parsed)
     network_targets, link_findings = checks.verify_publication_links(parsed)
     engine.extend(link_findings)
@@ -221,8 +236,9 @@ def _prepare(store, path: Path, transcription, page_transcriptions, transcriptio
         "link_verification": network_targets,
         "bleed_not_checked": [p["page"] for p in (parsed.get("print") or {}).get("pages") or []
                               if p.get("edge_coverage", 0) is None and not p["has_bleed"]],
-        **({"transcription_checked": bool(transcription_2 or page_transcriptions_2)}
-           if (transcription or page_transcriptions) else {}),
+        **({"transcription_checked": bool(transcription_2 or page_transcriptions_2 or picture_transcriptions_2)}
+           if (transcription or page_transcriptions or any(picture_transcriptions.values())) else {}),
+        **({"pictures_not_read": parsed["pictures"]["not_read"]} if parsed["pictures"]["not_read"] else {}),
         "segments": [
             {k: s[k] for k in ("id", "page", "section", "kind", "text")} | ({"from_image": True} if s["origin"] == "image" else {})
             for s in parsed["segments"]
@@ -315,13 +331,14 @@ def _finish(store, doc_id, doc, call_id, model_findings, fixes, classification, 
     to = gate.route(kept, round_no, asked_for_review, direct)
     sc = gate.scorecard(kept, rubric_ratings)
     review_path = None
+    note = pictures.not_read_note(parsed)
     if to == "review":
         # Annotate only the bytes matched to prepare, even if a sync replaces the original now.
         with TemporaryDirectory(prefix="church-copy-review-") as tmp:
             snapshot = Path(tmp) / path.name
             snapshot.write_bytes(source_bytes)
             review_path, anchored = review_copy.write_review_copy(snapshot, store.review, round_no, parsed, kept,
-                                                                  gate.scorecard_text(sc),
+                                                                  " ".join(x for x in (gate.scorecard_text(sc), note) if x),
                                                                   label=_file_label(store, title, key, round_no))
         for f in kept:
             f["anchored"] = anchored.get(f["id"], False)
@@ -336,6 +353,7 @@ def _finish(store, doc_id, doc, call_id, model_findings, fixes, classification, 
         "review_copy": str(review_path) if review_path else None,
         "scorecard": sc,
         **({"warnings": warnings} if warnings else {}),
+        **({"pictures_not_read": note} if note else {}),
         "email": mail,
         "email_id": email_id,
         "email_status": "awaiting_confirmation" if mail else "not_applicable",

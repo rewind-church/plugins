@@ -99,8 +99,26 @@ look in Outlook rather than rerunning it. Scheduled Outlook intake can prepare d
 The engine runs on the reviewing computer. It reads Word (including headers, footers, text boxes and
 tables), PDF, PowerPoint, plain text and Markdown, JPEG and PNG. It tells the reviewer when an
 unsupported file needs a PDF. It runs the mechanical checks (Vale plus Python), writes the review
-copies, and keeps a few small records next to the files. Claude does the judgment checks, and reads photos
-of pages twice: where the two readings disagree, it looks again before checking.
+copies, and keeps a few small records next to the files. Claude does the judgment checks.
+
+### Pictures and graphics
+
+Words in a picture are checked like any other words, whether the picture is the whole piece (a JPEG or PNG) or
+sits inside a Word, PowerPoint or PDF file. Claude reads each picture twice; where the two readings disagree, it
+looks again before checking. A note about a picture quotes the words it means, since they can't be highlighted.
+
+What it can't do:
+
+- Open Photoshop, Illustrator, InDesign, Canva or HEIC files. Save those as a PDF, JPEG or PNG first.
+- Read words too small or blurry to make out, pictures linked from outside the file, or some older picture types
+  (EMF, WMF). The first note in the review copy names each picture it couldn't read, so a person can.
+- Read more than 20 different pictures in one piece. It reads the most detailed ones, and the first note names the
+  rest.
+- Read comments and stamps someone already added to a PDF.
+- Read the words in charts and SmartArt in Word and PowerPoint. Save the piece as a PDF to have those checked.
+- Judge the look of a picture inside a Word or PowerPoint file, only its words. Design checks need a PDF, JPEG or
+  PNG.
+- Review a photo with no words as a piece of its own.
 
 ## What it checks
 

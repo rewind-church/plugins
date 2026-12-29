@@ -45,6 +45,8 @@ engine/copyreview/
   parse.py                 DOCX (+ headers/footers, fonts, colours, image dpi) / PDF (+ print info) / PPTX /
                            TXT, MD / image -> segments {id, page, section, kind, text, origin, ...}; QR codes;
                            AskSender for formats it can't read; transcription_differences
+  pictures.py              words inside pictures in DOCX, PPTX and PDF: finds them, hands them to Claude to read,
+                           adds the words as segments with origin "image"
   checks.py                Vale + Python checks (times, dates, Bible refs, colours, layout, ...);
                            verify_publication_links runs the one bounded link/QR pass
   public_links.py          the link policy and HEAD probe: public addresses only, no cookies, no queries
@@ -173,6 +175,12 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
   syncing or just-saved files wait and never hide the others. A file handed out ten times without finishing, for
   any reason, gets a note and drops to one try a day. Contents already reviewed are never offered again. A review copy moved to `Review/Finished` gets its
   change list once per version (`listed` in log.json); a second reviewer's copy gets its own list.
+- **No picture is skipped quietly.** `prepare` returns `read_pictures` until every picture that could hold words
+  has an answer, so a review can't finish with one unread. Pictures the engine can't open, past the limit of 20, or
+  too blurry to read are named in the review copy's first note. Picture ids carry the picture's fingerprint, so
+  words read from an older version are never reused. A PDF page is shown with its live text taken off (on a copy
+  in memory), because design software cuts photos into strips and turns lettering into shapes. Words in a picture
+  aren't text in the review copy, so a missing quote never counts as "fixed" (`in_picture`).
 - **Links are checked once, by the engine.** `verify_publication_links` sends bounded HEAD requests through
   `public_links` (public addresses only). Only 404/410 is a finding; DNS failures, timeouts and blocked
   targets are `manual_review_required`, never findings. Claude never opens submitted links (LNK-2, QR-1 and

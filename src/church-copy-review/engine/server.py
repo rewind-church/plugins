@@ -114,17 +114,21 @@ def sample_reviews(workspace: str) -> dict:
 @server.tool()
 def review_prepare(file_path: str, workspace: str = "", transcription: str = "",
                    page_transcriptions: dict[str, str] | None = None, transcription_2: str = "",
-                   page_transcriptions_2: dict[str, str] | None = None) -> dict:
+                   page_transcriptions_2: dict[str, str] | None = None,
+                   picture_transcriptions: dict[str, str] | None = None,
+                   picture_transcriptions_2: dict[str, str] | None = None) -> dict:
     """Parse a submission (Word, PDF, PowerPoint, text or Markdown, JPEG or PNG) and run the automatic checks.
     Returns text segments, findings, model rules, and bounded public link/QR reachability results.
     Never use a browser or connector to open, retry, or follow submitted destinations.
     Status needs_transcription (images, PDF pages with no text): read the image twice, independently, and call
     again with transcription and transcription_2 (images) or page_transcriptions and page_transcriptions_2
-    {page: text} (PDF). Status check_transcription: the two readings differ at the listed spots; look again and
+    {page: text} (PDF). Status read_pictures: the piece has pictures that may hold words; open each file, read it
+    twice, and call again with picture_transcriptions and picture_transcriptions_2 {picture id: words, or "" for
+    none}. Status check_transcription: the two readings differ at the listed spots; look again and
     call with the settled text in both. Status ask_sender: a format the engine can't read (Publisher, old .doc,
     Keynote...); flag for a reviewer. Do not send mail."""
     return _safe(core.prepare, file_path, workspace, transcription, page_transcriptions, transcription_2,
-                 page_transcriptions_2)
+                 page_transcriptions_2, picture_transcriptions, picture_transcriptions_2)
 
 
 @server.tool()
