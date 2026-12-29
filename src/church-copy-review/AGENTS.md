@@ -46,7 +46,8 @@ engine/copyreview/
                            TXT, MD / image -> segments {id, page, section, kind, text, origin, ...}; QR codes;
                            AskSender for formats it can't read; transcription_differences
   pictures.py              words inside pictures in DOCX, PPTX and PDF: finds them, hands them to Claude to read,
-                           adds the words as segments with origin "image"
+                           adds the words as segments with origin "image"; also takes the words of charts and
+                           SmartArt straight from the file (origin "text", `picture_kind`)
   checks.py                Vale + Python checks (times, dates, Bible refs, colours, layout, ...);
                            verify_publication_links runs the one bounded link/QR pass
   public_links.py          the link policy and HEAD probe: public addresses only, no cookies, no queries
@@ -180,7 +181,8 @@ and open a PR with the source and `church-copy-review/` together. CI runs `npm r
   too blurry to read are named in the review copy's first note. Picture ids carry the picture's fingerprint, so
   words read from an older version are never reused. A PDF page is shown with its live text taken off (on a copy
   in memory), because design software cuts photos into strips and turns lettering into shapes. Words in a picture
-  aren't text in the review copy, so a missing quote never counts as "fixed" (`in_picture`).
+  aren't text in the review copy, so a missing quote never counts as "fixed" (`in_picture`). The same goes for the
+  words of a chart or SmartArt graphic, whose finding says `in_picture: "chart"` or `"diagram"`.
 - **Links are checked once, by the engine.** `verify_publication_links` sends bounded HEAD requests through
   `public_links` (public addresses only). Only 404/410 is a finding; DNS failures, timeouts and blocked
   targets are `manual_review_required`, never findings. Claude never opens submitted links (LNK-2, QR-1 and

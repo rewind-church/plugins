@@ -267,13 +267,15 @@ rules:
     state: active
     severity: major
   - id: SPL-2
-    title: Wrong word that is still a real word
+    title: Typos a spell checker misses
     check: assisted
     state: reviewer_only
     severity: major
     guidance: >-
       Flag typos that a spell checker can't catch because they form real words, such as "nor" for "not",
-      "stars" for "starts", or "youth lives" for "young lives". Only flag clear mistakes.
+      "stars" for "starts", or "youth lives" for "young lives". The spell checker also skips words
+      with capitals, because they may be names or initials. Flag a misspelled one that isn't a name, such as
+      "Febuary", "Hospitalty Team" or "VOLUTEER TODAY". Only flag clear mistakes.
   - id: NAM-1
     title: The church's name written one way
     check: auto

@@ -5,7 +5,7 @@ description: >
   review tool", "get started with copy review", "turn on automatic reviews", "check the review setup", "is the review engine working", or
   runs /setup, asks to check the Outlook review connection, and whenever the copy-review-engine tools are missing or return engine_unavailable.
 metadata:
-  version: "0.8.0"
+  version: "0.9.0"
 ---
 
 # Set up copy review

@@ -10,3 +10,12 @@ cases:
   text: Humanity Chose sin, which broke our relationship with God
   fix: Humanity chose sin
   source: E-7 booklet
+- id: SPL-2-4
+  polarity: bad
+  text: VOLUTEER with the Hospitalty Team on Sunday, Febuary 7, 2027.
+  fix: VOLUNTEER; Hospitality Team; February
+  source: made up
+- id: SPL-2-5
+  polarity: good
+  text: Bethann Okoroji leads the Maple Grove Team with Jon Valdivez.
+  source: made up

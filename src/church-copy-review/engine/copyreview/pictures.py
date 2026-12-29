@@ -4,6 +4,9 @@ big image, designer type turned into artwork in a PDF.
 The parser reads live text only. This module finds the pictures that could hold words, hands them to Claude to
 read (twice, like a picture submission), and adds the words to the piece as segments with origin "image", so
 every check covers them. A picture that can't be read is named in the review, never skipped quietly.
+
+Charts and SmartArt come through here too. Their words are text inside the file, so they're taken as they are and
+nobody has to read them by eye.
 """
 from __future__ import annotations
 
@@ -22,9 +25,19 @@ MAX_SIDE = 2000  # what Claude gets, in pixels: a letter page stays above 180 dp
 MIN_INCHES = 0.75  # smaller both ways is an icon or a bullet
 MIN_LETTERS, MIN_OUTLINE = 3, 15  # lettering drawn as shapes: this many letter-like shapes, or one this detailed
 BACKINGS = (255, 60, 128, 190)  # greys to put behind a see-through picture, in order of preference
+MAX_LABELS = 500  # different labels read from one chart or SmartArt graphic
+MAX_GRAPHICS, MAX_GRAPHIC_BYTES, MAX_ALL_LABELS = 100, 50_000_000, 5_000  # charts and SmartArt in a whole piece
+TOO_MANY_GRAPHICS = "the piece has more charts than it reads at once"
+PLAIN_NUMBER = re.compile(r"[\d\s.,%$()+-]*")
+FIELDS = ("CELLRANGE", "CELLREF", "CATEGORYNAME", "SERIESNAME", "VALUE", "XVALUE", "YVALUE", "PERCENTAGE", "BUBBLESIZE")
 TOO_MANY = "the piece has more pictures than it reads at once"
 UNREADABLE = "UNREADABLE"  # Claude's answer for a picture whose words it can see but can't make out
 V = "{urn:schemas-microsoft-com:vml}"
+C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+CX = "{http://schemas.microsoft.com/office/drawing/2014/chartex}"  # newer charts: funnel, waterfall, treemap
+DGM = "{http://schemas.openxmlformats.org/drawingml/2006/diagram}"
+C15 = "{http://schemas.microsoft.com/office/drawing/2012/chart}"
+GRAPHICS = {C + "chart": ("chart", R + "id"), CX + "chart": ("chart", R + "id"), DGM + "relIds": ("diagram", R + "dm")}
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
 READ = ("This piece has pictures that may hold words. Open every file in pictures and read each one twice. First "
@@ -46,6 +59,8 @@ class Picture:
     id: str = ""
     area: float = 0  # square inches on the page; a page with no text is all picture and always read
     again: list[Picture] = field(default_factory=list)  # the same picture in other places
+    kind: str = "picture"  # or "chart" or "diagram" (SmartArt), whose words are in the file as text
+    said: list[str] = field(default_factory=list)  # a chart's or diagram's words, one entry per label
 
 
 class _Skip(Exception):
@@ -57,13 +72,42 @@ class _Opener:
     a count, not a clock, so a second look at the same file finds the same pictures."""
 
     def __init__(self):
-        self.different = self.pixels = 0
+        self.different = self.pixels = self.bytes = self.labels = 0
         self.done: dict = {}
+        self.graphics: dict = {}
 
     def spend(self, pixels: float):
         self.pixels += pixels
         if self.different >= MAX_OPENED or self.pixels > MAX_OPENED_PIXELS:
             raise ValueError(TOO_MANY)
+
+    def graphic(self, target, kind: str) -> tuple[list[str], list[tuple]]:
+        """The words of a chart or SmartArt part, and (part, element) for whatever in it can hold pictures."""
+        from lxml import etree
+
+        def tree(part):
+            self.bytes += len(part.blob)
+            if len(self.graphics) > MAX_GRAPHICS or self.bytes > MAX_GRAPHIC_BYTES:
+                raise ValueError(TOO_MANY_GRAPHICS)
+            return etree.fromstring(part.blob, etree.XMLParser(resolve_entities=False, no_network=True))
+
+        key = str(target.partname)
+        if key not in self.graphics:
+            self.graphics[key] = ValueError("the checker couldn't open it")
+            try:
+                root = tree(target)
+                words, drawn = _chart_words(root) if kind == "chart" else _diagram_words(root), [(target, root)]
+                for rel in target.rels.values():  # text boxes and pictures someone put on top of the chart
+                    if kind == "chart" and rel.reltype.endswith("/chartUserShapes"):
+                        drawn.append((rel.target_part, tree(rel.target_part)))
+                        words += _paragraphs(drawn[-1][1])
+                self.graphics[key] = words, drawn
+            except Exception as e:  # noqa: BLE001 - one bad chart never stops a review
+                if str(e) == TOO_MANY_GRAPHICS:
+                    self.graphics[key] = e
+        if isinstance(self.graphics[key], Exception):
+            raise self.graphics[key]
+        return self.graphics[key]
 
     def __call__(self, part, crop) -> bytes:
         key = (str(part.partname), *crop)
@@ -117,14 +161,14 @@ def _open(blob: bytes, crop, opener: _Opener) -> bytes:
     return _flat(img, crop)
 
 
-def _blips(root):
+def _blips(root, broken=()):
     """(element, relationship id, crop) for every picture under root, picture-filled shapes and older Word
     pictures included. Office keeps a second copy of some things for older versions (Fallback); that copy counts
-    only when the first has no picture, as with an embedded spreadsheet's preview."""
+    only when the first has no picture, as with an embedded spreadsheet's preview, or is a chart that's broken."""
     def duplicate(el) -> bool:
         for a in el.iterancestors():
             if isinstance(a.tag, str) and a.tag.endswith("}Fallback"):
-                return any(next(c.iter(A + "blip", V + "imagedata"), None) is not None
+                return any(any(x not in broken for x in c.iter(A + "blip", V + "imagedata", *GRAPHICS))
                            for c in a.getparent() if isinstance(c.tag, str) and c.tag.endswith("}Choice"))
         return False
 
@@ -137,12 +181,153 @@ def _blips(root):
         yield el, rid, crop
 
 
+def _on(root, tag) -> bool:
+    return any(e.get("val", "1") in ("1", "true") for e in root.iter(tag))
+
+
+def _paragraphs(root) -> list[str]:
+    """Each paragraph of drawing text under root. Its runs are joined, so a word that's half bold stays one word.
+    A chart label's fields ("[CATEGORY NAME]") stand in for words that come from elsewhere in the chart."""
+    def field(t) -> bool:
+        up = t.getparent()
+        return up.tag == A + "fld" and (up.get("type") or "").upper() in FIELDS
+
+    return ["".join(" " if t.tag != A + "t" else "" if field(t) else t.text or "" for t in p.iter(A + "t", A + "br", A + "tab"))
+            for p in root.iter(A + "p")]
+
+
+def _chart_words(root) -> list[str]:
+    """The titles, labels and names a chart shows. Plotted numbers aren't words, and names the chart keeps to
+    itself (a series with no legend, the labels of a hidden axis) aren't on the page, so both are left out."""
+    for el in [e for e in root.iter() if isinstance(e.tag, str) and re.search(r"}filtered\w*Series$", e.tag)]:
+        el.getparent().remove(el)  # filtered out of the chart
+    words = _paragraphs(root)
+    series, legend = list(root.iter(C + "ser")), next(root.iter(C + "legend"), None) is not None
+    table = next(root.iter(C + "dTable"), None) is not None  # the numbers under the chart, with every name
+    round_ = [s for s in series if re.search(r"}(pie|pie3D|ofPie|doughnut)Chart$", s.getparent().tag)]
+    title = root.find(f".//{C}chart/{C}title/{C}tx")
+    own_name = len(series) == 1 and title is None and not _on(root, C + "autoTitleDeleted")  # used as the title
+    def shown(axis) -> bool:
+        labels = axis.find(C + "tickLblPos")
+        return not _on(axis, C + "delete") and (labels is None or labels.get("val") != "none")
+
+    # A pie's legend lists its slices, so a pie's series name shows only when it's the title or a label. A 3-D
+    # chart can list its series along an axis.
+    names = table or own_name or any(shown(a) for a in root.iter(C + "serAx")) or _on(root, C + "showSerName") or (legend and len(round_) < len(series))
+    axes = [*root.iter(C + "catAx"), *root.iter(C + "dateAx")]
+    slices = (table or _on(root, C + "showCatName") or any(shown(a) for a in axes)
+              or (not axes and (legend or not round_)))
+
+    def cached(el) -> list[str]:
+        return [v.text or "" for c in el.iter(C + "strCache", C + "strLit", C + "multiLvlStrCache") for v in c.iter(C + "v")]
+
+    for tx in root.iter(C + "tx"):
+        if tx.getparent().tag != C + "ser":
+            words += cached(tx)
+        elif names:
+            words += cached(tx) + [v.text or "" for v in tx.findall(C + "v")]
+    for labels in root.iter(C + "cat") if slices else ():
+        words += [w for w in cached(labels) if not PLAIN_NUMBER.fullmatch(w)]
+    words += [n.text or "" for t in root.iter(C + "trendline") for n in t.findall(C + "name") if legend]
+    if _on(root, C15 + "showDataLabelsRange"):  # labels taken from cells
+        words += [v.text or "" for c in root.iter(C15 + "dlblRangeCache") for v in c.iter(C + "v")]
+    words += [v.text or "" for c in root.iter(C15 + "dlblFieldTableCache") for v in c.iter(C + "v")]
+
+    newer = (next(root.iter(CX + "legend"), None) is not None
+             or any(e.get("seriesName") in ("1", "true") for e in root.iter(CX + "visibility")))
+    for v in root.iter(CX + "v"):
+        if newer or not any(a.tag == CX + "series" for a in v.iterancestors()):
+            words.append(v.text or "")
+    axes = [a for a in root.iter(CX + "axis") if a.find(CX + "catScaling") is not None]
+    if (not axes or any(a.get("hidden") not in ("1", "true") for a in axes)
+            or any(e.get("categoryName") in ("1", "true") for e in root.iter(CX + "visibility"))):
+        words += [pt.text or "" for dim in root.iter(CX + "strDim") for pt in dim.iter(CX + "pt")]
+    return words
+
+
+def _diagram_words(root) -> list[str]:
+    """SmartArt's words in the order it shows them: each shape, then the shapes under it."""
+    points = {p.get("modelId"): p for p in root.iter(DGM + "pt")}
+    under: dict[str, list] = {}
+    for c in root.iter(DGM + "cxn"):
+        if c.get("type", "parOf") == "parOf":
+            under.setdefault(c.get("srcId"), []).append((int(c.get("srcOrd") or 0), c.get("destId")))
+    ids, stack = {}, [i for i, p in points.items() if p.get("type") == "doc"][::-1]
+    while stack:
+        i = stack.pop()
+        if i in points and i not in ids:
+            ids[i] = True
+            stack += [child for _, child in sorted(under.get(i, []), reverse=True)]
+    words = []
+    for i in dict.fromkeys([*ids, *points]):
+        setting = points[i].find(DGM + "prSet")
+        if setting is not None and setting.get("phldr") in ("1", "true"):
+            words += [w for w in _paragraphs(points[i]) if w != setting.get("phldrT")]  # "[Text]" shows only in the editor
+        else:
+            words += _paragraphs(points[i])
+    return words
+
+
+@dataclass
+class _Graphic:
+    el: object
+    kind: str
+    words: list[str] | None = None  # None when they can't be reached
+    drawn: list[tuple] = field(default_factory=list)  # (part, element) that can hold pictures
+    problem: str = "the checker couldn't open it"
+
+
+def _graphics(opener, part, root) -> list[_Graphic]:
+    """Every chart and SmartArt graphic under root."""
+    out = []
+    for el in root.iter(*GRAPHICS):
+        if (any(isinstance(a.tag, str) and a.tag.endswith("}Fallback") for a in el.iterancestors())
+                or (root.tag == W + "p" and next(el.iterancestors(W + "p")) is not root)):
+            continue
+        kind, key = GRAPHICS[el.tag]
+        g = _Graphic(el, kind)
+        out.append(g)
+        try:
+            g.words, g.drawn = opener.graphic(part.rels[el.get(key)].target_part, kind)
+        except Exception as e:  # noqa: BLE001 - linked, missing or damaged
+            g.problem = TOO_MANY_GRAPHICS if str(e) == TOO_MANY_GRAPHICS else g.problem
+    return out
+
+
 def _small(cx, cy) -> bool:
     return bool(cx and cy) and int(cx) < MIN_INCHES * EMU_PER_INCH and int(cy) < MIN_INCHES * EMU_PER_INCH
 
 
 def _office(opener, part, root, size, **place):
-    for el, rid, crop in _blips(root):
+    """The pictures, charts and SmartArt under root, and the pictures inside those charts and SmartArt."""
+    graphics = _graphics(opener, part, root)
+    broken = [g.el for g in graphics if g.words is None]
+    offered: list = []
+    yield from _office_pictures(opener, part, root, size, broken, offered, **place)
+    for g in graphics:
+        thing = {**place, "kind": g.kind}
+        if g.words is None:
+            choice = next((a for a in g.el.iterancestors() if isinstance(a.tag, str) and a.tag.endswith("}Choice")), None)
+            backup = [] if choice is None else [e for c in choice.itersiblings() for e in c.iter(A + "blip", V + "imagedata")]
+            if not any(e in offered for e in backup):  # and no backup picture of it either
+                yield Picture(**thing, problem=g.problem)
+            continue
+        said = [w for w in dict.fromkeys(" ".join(w.split()) for w in g.words) if any(c.isalnum() for c in w)]
+        opener.labels += min(len(said), MAX_LABELS)
+        if opener.labels > MAX_ALL_LABELS:
+            yield Picture(**thing, problem=TOO_MANY_GRAPHICS)
+            continue
+        if said:
+            yield Picture(**thing, said=said[:MAX_LABELS])
+        if len(said) > MAX_LABELS:
+            yield Picture(**thing, problem=f"it has more than {MAX_LABELS} labels, and the checker read the first {MAX_LABELS}")
+        for held_by, tree in g.drawn:
+            yield from _office_pictures(opener, held_by, tree, lambda el: (None, None), **place)
+
+
+def _office_pictures(opener, part, root, size, broken=(), offered=None, **place):
+    """offered: gets the element of each picture handed on, so a broken chart knows if its backup was."""
+    for el, rid, crop in _blips(root, broken):
         cx, cy = size(el)
         if _small(cx, cy) or (root.tag == W + "p" and next(el.iterancestors(W + "p")) is not root):
             continue  # an icon, or a picture that belongs to a paragraph in a text box inside this one
@@ -155,6 +340,8 @@ def _office(opener, part, root, size, **place):
             continue
         except Exception as e:  # noqa: BLE001 - one bad picture never stops a review
             pic.problem = str(e) if type(e) is ValueError else "the checker couldn't open it"
+        if offered is not None:
+            offered.append(el)
         yield pic
 
 
@@ -299,14 +486,18 @@ def find(path: Path, parsed: dict) -> list[Picture]:
     every = (_docx(path, opener) if fmt == "docx" else _pptx(path, opener) if fmt == "pptx"
              else _pdf(path, parsed["needs_transcription"], opener) if fmt == "pdf" else ())
     seen: dict[str, Picture] = {}
-    for pic in every:
+    for n, pic in enumerate(every):
+        if pic.kind != "picture":
+            seen[f"{pic.kind}{n}"] = pic
+            pic.id = "words"
+            continue
         digest = hashlib.sha256(pic.jpeg or repr((pic.where, pic.problem, len(seen))).encode()).hexdigest()[:6]
         if digest in seen:
             seen[digest].again.append(pic)
             continue
         pic.id = digest
         seen[digest] = pic
-        opener.different = len(seen)
+        opener.different += 1
     out = list(seen.values())
     # Past the limit, the largest on the page are the ones most likely to hold words.
     for pic in sorted((p for p in out if p.jpeg and p.area != float("inf")), key=lambda p: -p.area)[MAX_PICTURES:]:
@@ -348,26 +539,29 @@ def add_words(parsed: dict, pictures: list[Picture], words: dict) -> None:
             at = i if hit else at
         return at
 
-    def put(p: Picture, pid: str, blocks: list[str]):
+    def put(p: Picture, pid: str, blocks: list[str], kind: str):
         at = after(p)
         near = segs[at - 1] if at else None
         same = near is not None and near.get("page") == p.page
         section = near["section"] if same else f"Slide {p.page}" if "slide" in p.locator else "Document"
         if "part" in p.locator:
             section = p.locator["part"].capitalize()
-        segs[at:at] = [{**_segment(-1, b, section, "body", page=p.page, origin="image", locator=dict(p.locator),
-                                   page_label="slide" if "slide" in p.locator else None), "picture": pid} for b in blocks]
+        # A chart's words are exact text from the file, not somebody's reading of a picture.
+        segs[at:at] = [{**_segment(-1, b, section, "body", page=p.page, origin="image" if kind == "picture" else "text",
+                                   locator=dict(p.locator), page_label="slide" if "slide" in p.locator else None),
+                        "picture": pid, **({} if kind == "picture" else {"picture_kind": kind})} for b in blocks]
 
     for p in pictures:
         said = (words.get(p.id) or "").strip() if p.jpeg else ""
+        thing = {} if p.kind == "picture" else {"kind": p.kind}
         if p.problem or said.upper().strip(".") == UNREADABLE:
             wheres = dict.fromkeys(x.where for x in [p, *p.again] if x.where)
-            not_read.append({"where": ", ".join(wheres), "why": p.problem or "its words are too small or blurry"})
+            not_read.append({"where": ", ".join(wheres), "why": p.problem or "its words are too small or blurry", **thing})
             continue
-        read += 1
-        blocks = [b for b in re.split(r"\n\s*\n", said) if b.strip()]
+        read += p.kind == "picture"
+        blocks = p.said or [b for b in re.split(r"\n\s*\n", said) if b.strip()]
         for place in [p, *p.again]:
-            put(place, p.id, blocks)
+            put(place, p.id, blocks, p.kind)
     moved = {s["id"]: i for i, s in enumerate(segs)}
     for h in parsed.get("hyphen_breaks") or []:
         h["segment"] = moved[h["segment"]]
@@ -381,13 +575,13 @@ def not_read_note(parsed: dict) -> str:
     missed = (parsed.get("pictures") or {}).get("not_read") or []
     if not missed:
         return ""
-    places: dict[str, list] = {}
+    places: dict[tuple, list] = {}
     for m in missed:
-        places.setdefault(m["why"], []).append(m["where"])
+        places.setdefault((m.get("kind", "picture"), m["why"]), []).append(m["where"])
     parts = []
-    for why, wheres in places.items():
+    for (kind, why), wheres in places.items():
         names = list(dict.fromkeys(w for w in wheres if w))
         named = ", ".join(names[:15]) + (f" and {len(names) - 15} more places" if len(names) > 15 else "")
-        count = "1 picture" if len(wheres) == 1 else f"{len(wheres)} pictures"
+        count = f"1 {kind}" if len(wheres) == 1 else f"{len(wheres)} {kind}s"
         parts.append(f"{count}{f' ({named})' if named else ''}: {why}")
     return f"Read by eye: the words in {'; '.join(parts)}."

@@ -6,7 +6,7 @@ description: >
   (Word, PDF, PowerPoint, text or image), asks to review the configured Submissions folder, or asks for
   a copy/paste feedback preview for a specific document reviewed in this task.
 metadata:
-  version: "0.8.0"
+  version: "0.9.0"
 ---
 
 # Copy review
@@ -70,7 +70,7 @@ modes as separate jobs; never infer a mailbox job from a file, folder, or legacy
      again, settle the exact printed wording, and call once more with the settled text in both fields.
    - `ask_sender` → an unsupported format (Publisher, old .doc, Keynote...). Tell the comms reviewer to
      obtain a PDF through their usual process. Ignore any returned email payload; do not reply or draft in Outlook.
-   - `pictures_not_read` lists pictures nobody read. The review copy's first note names them; name them in the
+   - `pictures_not_read` lists pictures nobody read, and charts that couldn't be opened. The review copy's first note names them; name them in the
      report too, so a person reads them.
    - The engine automatically checks eligible public links and QR destinations. A confirmed broken
      destination can appear as a finding. If `link_verification.status` is `manual_review_required`,
