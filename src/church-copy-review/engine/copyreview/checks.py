@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bible, config
+from . import bible, config, parse
 
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 MONTH_ABBR = {"jan": "January", "feb": "February", "mar": "March", "apr": "April", "jun": "June", "jul": "July",
@@ -303,7 +303,7 @@ def check_long_sentences(seg) -> list[dict]:
 def check_images_alt(parsed) -> list[dict]:
     """ACC-1: pictures in a Word file need a description for screen readers."""
     out = []
-    segs = parsed["segments"]
+    segs = parse.live_text(parsed)
     for img in parsed.get("images", []):
         if img.get("alt") or img.get("decorative") or parsed.get("format") == "pdf":
             continue  # PDFs carry alt text in tags most tools don't write; Claude checks those by eye
@@ -350,7 +350,7 @@ def verify_publication_links(parsed) -> tuple[dict, list[dict]]:
     from concurrent.futures import ThreadPoolExecutor
     from time import monotonic
 
-    from . import parse, public_links
+    from . import public_links
 
     max_targets, max_records = 20, 80
     end = monotonic() + 8.0
@@ -488,7 +488,6 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
     import pymupdf
     from collections import Counter
 
-    from . import parse
 
     b = config.brand()
     allowed = [_hex(c) for c in list((b.get("colors") or {}).values()) + list(b.get("accent_colors") or [])]
@@ -497,7 +496,7 @@ def check_colors(path, parsed, max_pages: int = 12) -> list[dict]:
         return out  # no brand colors set
     doc = pymupdf.open(str(path))
     for pno in range(min(len(doc), max_pages)):
-        page_segs = [s for s in parsed["segments"] if (s["page"] or 1) == pno + 1]
+        page_segs = [s for s in parse.live_text(parsed) if (s["page"] or 1) == pno + 1]
         if not page_segs:
             continue
         page = doc[pno]
@@ -551,7 +550,7 @@ def extract_facts(segments) -> dict:
         return seen[:10]
     return {
         "dates": uniq(rf"(?:(?:{_TU('|'.join(WEEKDAYS))}),?\s+)?(?:{_TU(MONTHS)})\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s*(?:19|20)\d\d)?"),
-        "times": uniq(rf"\d{{1,2}}(?::\d{{2}})?\s*{MER}(?:\s*[-\u2013]\s*\d{{1,2}}(?::\d{{2}})?\s*{MER})?"),
+        "times": uniq(rf"(?:\d{{1,2}}(?::\d{{2}})?\s*(?:{MER})?\s*[-\u2013]\s*)?\d{{1,2}}(?::\d{{2}})?\s*{MER}"),
         "places": uniq(r"\b(?:Building|BUILDING|Bldg\.?|BLDG\.?|Room|ROOM|Rm\.?)\s+[A-Z0-9][\w-]*"),
         "emails": uniq(EMAIL.pattern),
         "phones": uniq(r"\(?\d{3}\)?[\s.-]\d{3}[.-]\d{4}"),
@@ -704,11 +703,12 @@ def check_layout_text(parsed) -> list[dict]:
         out.append(_f("TYP-2", seg, " ".join(seg["text"].split()[:6]), None,
                       f"Titles are set in {fonts}{n}. Titles use the brand title fonts ({shown})."))
     allowed = [f.lower() for f in config.brand().get("font_families") or []]
-    first_seg = parsed["segments"][0] if parsed["segments"] else None
+    live = parse.live_text(parsed)
+    first_seg = live[0] if live else None
     for font in (parsed.get("fonts", []) if allowed else []):  # no brand fonts set: nothing to check
         fam = re.sub(r"[^a-z0-9]", "", font["font"].lower())
         if not any(fam.startswith(a) for a in allowed) and first_seg is not None:
-            page_seg = next((s for s in parsed["segments"] if s["page"] == font["page"] and font["sample"][:10] in s["text"]), first_seg)
+            page_seg = next((s for s in live if s["page"] == font["page"] and font["sample"][:10] in s["text"]), first_seg)
             out.append(_f("TYP-1", page_seg, font["sample"] if font["sample"] in page_seg["text"] else page_seg["text"][:30], None,
                           f"Font {font['font']} isn't one of the approved typefaces."))
     return out
@@ -831,7 +831,7 @@ def run_auto(parsed: dict) -> list[dict]:
                 for f in findings]
     # "S S" and "H H" in a calendar grid aren't doubled words
     findings = [f for f in findings if not (f["rule_id"] == "SPL-3" and len(f["quote"].split()[0]) == 1)]
-    return collapse_repeats(findings)
+    return collapse_repeats(findings, {s["id"]: s.get("picture") for s in segments})
 
 
 REPEAT_LIMIT = 3
@@ -850,27 +850,27 @@ def _fonts_summary(findings: list[dict]) -> list[dict]:
     return [first if f is typ[0] else f for f in findings if f["rule_id"] != "TYP-1" or f is typ[0]]
 
 
-def collapse_repeats(findings: list[dict]) -> list[dict]:
+def collapse_repeats(findings: list[dict], picture_of: dict | None = None) -> list[dict]:
     """The same fix repeated through a document (hyphens in every verse range, one font everywhere) is
-    marked three times, and the third note says how many more there are, like a copy editor's "throughout"."""
+    marked three times, and the third note says how many more there are, like a copy editor's "throughout".
+    One mistake in a picture used in many places (picture_of: segment id to picture) counts once toward its
+    rule's three, so it can't crowd out a different mistake."""
     findings = _fonts_summary(findings)
-    out, seen = [], {}
-    for f in findings:
-        key = f["rule_id"]
-        n = seen.get(key, 0) + 1
-        seen[key] = n
-        if n <= REPEAT_LIMIT:
-            out.append(f)
-    total = {}
-    for f in findings:
-        key = f["rule_id"]
-        total[key] = total.get(key, 0) + 1
-    last = {}
-    for f in out:
-        key = f["rule_id"]
-        last[key] = f
-    for key, f in last.items():
-        more = total[key] - REPEAT_LIMIT
-        if more > 0:
-            f["message"] = f"{f['message']} The same applies in {more} more place{'s' if more != 1 else ''} in this document."
-    return out
+    rules: dict[str, dict] = {}
+    for i, f in enumerate(findings):
+        pic = (picture_of or {}).get(f["segment_id"])
+        same = (pic, f["quote"], f.get("fix"), f["message"]) if pic else i
+        rules.setdefault(f["rule_id"], {}).setdefault(same, []).append(i)
+    keep, more = set(), {}
+    for groups in rules.values():
+        shown = list(groups.values())[:REPEAT_LIMIT]
+        for places in shown:
+            keep.update(places[:REPEAT_LIMIT])
+            more[places[:REPEAT_LIMIT][-1]] = len(places[REPEAT_LIMIT:])
+        last = max(places[:REPEAT_LIMIT][-1] for places in shown)
+        more[last] += sum(len(places) for places in list(groups.values())[REPEAT_LIMIT:])
+    for i, n in more.items():
+        if n:
+            f = findings[i]
+            f["message"] = f"{f['message']} The same applies in {n} more place{'s' if n != 1 else ''} in this document."
+    return [f for i, f in enumerate(findings) if i in keep]

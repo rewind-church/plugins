@@ -50,6 +50,8 @@ def comment_text(f: dict) -> str:
     who = "" if f["audience"] == "submitter" else " (reviewer only)"
     fix = f" Suggested: “{f['fix']}”." if f.get("fix") else ""
     where = f"In the {f['section'].lower()}: " if f.get("section") in HEADER_FOOTER else ""
+    if f.get("in_picture"):  # its words can't be highlighted, so say which ones
+        where += f"In the picture, “{f['quote']}”: "
     return f"{where}{f['message']}{fix} [{f['id']} {f['rule_id']}{who}]"
 
 
@@ -98,6 +100,10 @@ def _runs(para) -> list:
         "./w:r | ./w:hyperlink/w:r | ./w:ins/w:r | ./w:smartTag/w:r | ./w:fldSimple/w:r")]
 
 
+def _picture_runs(para) -> list:
+    return [r for r in _runs(para) if next(r._r.iter(W + "drawing", W + "pict", W + "object"), None) is not None]
+
+
 def _isolate(para, start: int, end: int) -> list:
     """Return the runs covering exactly [start, end) of the paragraph's run text, splitting runs as needed."""
     for cut in (start, end):
@@ -139,10 +145,10 @@ def write_docx(src: Path, dst: Path, parsed: dict, findings: list[dict], summary
         if seg and "p_index" in seg["locator"] and seg["locator"]["p_index"] < len(paras):
             para = Paragraph(paras[seg["locator"]["p_index"]], document._body)
             joined = "".join(r.text for r in _runs(para))
-            idx = joined.find(f["quote"]) if f["quote"] else -1
+            idx = joined.find(f["quote"]) if f["quote"] and not seg.get("picture") else -1
             chosen = _isolate(para, idx, idx + len(f["quote"])) if idx >= 0 else []
             exact = bool(chosen)
-            runs = chosen or _runs(para)
+            runs = chosen or (_picture_runs(para) if seg.get("picture") else None) or _runs(para)
         if not runs:
             runs = fallback_runs  # e.g. text only in a shape; the comment says what it's about
         if not runs:
@@ -169,13 +175,15 @@ def _annotate_pdf(doc, parsed: dict, findings: list[dict], image_mode=False, sum
         a.update()
     segs = {s["id"]: s for s in parsed["segments"]}
     stack_y: dict[int, float] = {}
+    in_pictures: dict[int, int] = {}
     for f in findings:
         seg = segs.get(f["segment_id"])
         pno = (seg.get("page") or 1) - 1 if seg else 0
         pno = min(max(pno, 0), len(doc) - 1)
         page = doc[pno]
         annot = None
-        if not image_mode and f["quote"]:
+        in_picture = bool(seg and seg.get("picture"))
+        if not image_mode and not in_picture and f["quote"]:
             clip = pymupdf.Rect(seg["locator"]["bbox"]) if seg and seg["locator"].get("bbox") else None
             quads = page.search_for(f["quote"], clip=clip, quads=True) or page.search_for(f["quote"], quads=True)
             if quads:
@@ -184,6 +192,11 @@ def _annotate_pdf(doc, parsed: dict, findings: list[dict], image_mode=False, sum
         if annot is None:
             if seg and seg["locator"].get("bbox") and not image_mode:
                 x, y = seg["locator"]["bbox"][0], seg["locator"]["bbox"][1]
+                if in_picture:  # a picture's notes sit under each other, clear of the scorecard and the page's end
+                    n = in_pictures[pno] = in_pictures.get(pno, -1) + 1
+                    top = min(max(y + 4, 28 if pno == 0 and summary else 4), page.rect.height - 24)
+                    rows = max(1, int((page.rect.height - top) // 24))
+                    x, y = x + 4 + 24 * (n // rows), top + 24 * (n % rows)
             else:
                 y = stack_y.get(pno, 20)
                 stack_y[pno] = y + 24
@@ -225,11 +238,15 @@ def write_text_copy(src: Path, dst: Path, parsed: dict, findings: list[dict], su
     d = docx.Document()
     d.add_paragraph(f"Text of {src.name} for review. Make the changes in the original file.")
     paras = {}
-    last_page = None
+    last_page = last_picture = None
     for seg in parsed["segments"]:
         if seg.get("page_label") == "slide" and seg["page"] != last_page:
             d.add_heading(f"Slide {seg['page']}", level=2)
             last_page = seg["page"]
+        picture = (seg["picture"], seg["page"]) if seg.get("picture") else None
+        if picture and picture != last_picture:
+            d.add_paragraph().add_run("Words in a picture:").italic = True
+        last_picture = picture
         p = d.add_heading(seg["text"], level=3) if seg["kind"] == "heading" else d.add_paragraph(seg["text"])
         paras[seg["id"]] = p._p
     index = {id(p): i for i, p in enumerate(docx_paragraphs(d))}
@@ -465,12 +482,15 @@ def read_decisions(review_copy: Path, findings: list[dict], verdicts: dict | Non
                 continue
             anchor = comments[cid]["anchor"]
             where = anchor if (f.get("anchored") and anchor.strip()) else doc_text
-            if f["quote"] and _exact(f["quote"]) not in _exact(where):
+            if f.get("in_picture"):  # its words were never text here, so a missing quote proves nothing
+                if comments[cid]["done"] and decisions[fid] == "accepted_silent":
+                    decisions[fid] = "accepted"
+            elif f["quote"] and _exact(f["quote"]) not in _exact(where):
                 decisions[fid] = "accepted_fixed"
             elif comments[cid]["done"] and decisions[fid] == "accepted_silent":
                 decisions[fid] = "accepted"  # marked resolved in Word
         for fid, f in by_id.items():
-            if fid not in found_ids and decisions[fid] not in (*CLOSED, "disputed"):
+            if fid not in found_ids and not f.get("in_picture") and decisions[fid] not in (*CLOSED, "disputed"):
                 if f["quote"] and _exact(f["quote"]) not in _exact(doc_text):
                     decisions[fid] = "accepted_fixed"
         notes = {c["id"] for c in comments.values() if c["author"] == AUTHOR and not TAG.search(c["text"])}
@@ -590,7 +610,7 @@ def build_change_list(findings: list[dict], decisions: dict, misses: list[dict],
         item = {"order": (f.get("page") or 0, f["segment_id"]), "where": gate.location(f), "quote": f["quote"],
                 "fix": None, "source": "reviewer", "more": int(more.group(1)) if more else 0}
         own = [f"At “{f['quote']}”: {t}" for t in dict.fromkeys((changes or {}).get(f["id"], []))]
-        line = gate.fix_line({**f, "message": MORE.sub("", f["message"]), "page": None, "section": None})
+        line = gate.fix_line({**f, "message": MORE.sub("", f["message"]), "page": None, "section": None, "in_picture": None})
         if d == "disputed":  # one reviewer turned the note down and another agrees with it or wants a change
             conflict((f["id"],), f["quote"], item["where"], f"Leave “{f['quote']}” as it is.", *(own or [line]))
             unmarked(item, "still to be decided here")
